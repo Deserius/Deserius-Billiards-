@@ -11,6 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { Game } from "./game";
+import HelpCenter from "./HelpCenter";
+import type { HelpSection } from "./HelpCenter";
 import type { Hud } from "./game";
 import { BALL_RGB } from "./ballRender";
 import { sfx } from "./audio";
@@ -174,6 +176,9 @@ export default function GameRoom({
   onCloseResult,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const coarsePointer =
+    typeof window !== "undefined" &&
+    window.matchMedia("(pointer: coarse)").matches;
   const gameRef = useRef<Game | null>(null);
   const completeRef = useRef(onComplete);
   const settled = useRef(false);
@@ -187,6 +192,7 @@ export default function GameRoom({
   });
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [help, setHelp] = useState(false);
+  const [helpSection, setHelpSection] = useState<HelpSection>("table");
   completeRef.current = onComplete;
 
   useEffect(() => {
@@ -278,7 +284,7 @@ export default function GameRoom({
         <div className="game-top-actions">
           <button
             className="icon-button"
-            onClick={() => setHelp(true)}
+            onClick={() => { setHelpSection("table"); setHelp(true); }}
             aria-label="How to play"
           >
             <CircleHelp size={18} />
@@ -330,8 +336,12 @@ export default function GameRoom({
             {hud?.phase === "place"
               ? hud.cpuTurn
                 ? "Waiting for cue ball placement"
-                : "Move and click to place the cue ball"
-              : "MOVE TO AIM  /  CLICK OR PRESS SPACE TO SHOOT"}
+                : coarsePointer
+                  ? "Tap the table to place the cue ball"
+                  : "Move and click to place the cue ball"
+              : coarsePointer
+                ? "DRAG TO AIM  /  TAP THE TABLE TO SHOOT"
+                : "MOVE TO AIM  /  CLICK OR PRESS SPACE TO SHOOT"}
           </div>
           {hud?.note && <div className="table-note">{hud.note}</div>}
         </div>
@@ -415,9 +425,11 @@ export default function GameRoom({
             <span>TAKE SHOT</span>
             <ArrowRight size={17} />
           </button>
-          <div className="shot-key">
-            OR PRESS <kbd>SPACE</kbd>
-          </div>
+          {!coarsePointer && (
+            <div className="shot-key">
+              OR PRESS <kbd>SPACE</kbd>
+            </div>
+          )}
         </aside>
       </div>
 
@@ -464,40 +476,12 @@ export default function GameRoom({
       )}
 
       {help && (
-        <div className="modal-backdrop" role="presentation">
-          <div
-            className="dialog compact-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="help-title"
-          >
-            <button
-              className="dialog-close"
-              onClick={() => setHelp(false)}
-              aria-label="Close"
-            >
-              <X size={19} />
-            </button>
-            <div className="dialog-kicker">THE HOUSE RULES</div>
-            <h2 id="help-title">Find your shot.</h2>
-            <p>
-              Move your pointer around the cue ball to aim. Click the table,
-              press space, or use the shot button. On touch screens, drag to aim
-              and tap the shot button.
-            </p>
-            <p>
-              Adjust power with the slider and drag the dot to add spin. Pocket
-              your group, then sink the 8 ball. A scratch or an illegal first
-              hit gives your opponent ball in hand.
-            </p>
-            <button
-              className="primary-button dialog-full-button"
-              onClick={() => setHelp(false)}
-            >
-              BACK TO THE TABLE <ArrowRight size={16} />
-            </button>
-          </div>
-        </div>
+        <HelpCenter
+          open={help}
+          section={helpSection}
+          onSection={setHelpSection}
+          onClose={() => setHelp(false)}
+        />
       )}
 
       {result && (

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
+  BookOpen,
   Bot,
   Check,
   ChevronRight,
@@ -11,6 +12,7 @@ import {
   Gem,
   Home,
   LockKeyhole,
+  Menu,
   Play,
   Sparkles,
   Swords,
@@ -23,6 +25,8 @@ import {
   Zap,
 } from "lucide-react";
 import GameRoom from "./GameRoom";
+import HelpCenter from "./HelpCenter";
+import type { HelpSection } from "./HelpCenter";
 import { sfx } from "./audio";
 import {
   formatChips,
@@ -69,7 +73,6 @@ function ChipIcon({ size = 17 }: { size?: number }) {
 function Splash() {
   return (
     <div className="splash">
-      <div className="splash-ambience" aria-hidden="true" />
       <div className="splash-art" aria-hidden="true" />
       <div className="splash-vignette" aria-hidden="true" />
       <div className="splash-top">
@@ -104,36 +107,56 @@ function Sidebar({
   onPlay,
   profile,
   onBonus,
+  onHelp,
+  open,
+  onClose,
 }: {
   page: Page;
   onPage: (page: Page) => void;
   onPlay: () => void;
   profile: Profile;
   onBonus: () => void;
+  onHelp: () => void;
+  open: boolean;
+  onClose: () => void;
 }) {
   const bonusAvailable = Date.now() - profile.lastBonus >= 24 * 60 * 60 * 1000;
   const league = getLeague(profile.rating).league;
+  const go = (next: Page) => {
+    onPage(next);
+    onClose();
+  };
   return (
-    <aside className="sidebar">
-      <Brand />
+    <aside className={`sidebar ${open ? "is-open" : ""}`} aria-label="Club navigation">
+      <div className="sidebar-head">
+        <Brand />
+        <button className="drawer-close" onClick={onClose} aria-label="Close menu">
+          <X size={18} />
+        </button>
+      </div>
       <div className="nav-caption">YOUR CLUB</div>
       <nav className="side-nav" aria-label="Main navigation">
         <button
           className={page === "lounge" ? "active" : ""}
-          onClick={() => onPage("lounge")}
+          onClick={() => go("lounge")}
         >
           <Home size={18} />
           <span>The Lounge</span>
           <ChevronRight size={14} className="nav-arrow" />
         </button>
-        <button onClick={onPlay}>
+        <button
+          onClick={() => {
+            onPlay();
+            onClose();
+          }}
+        >
           <Target size={18} />
           <span>Play a Match</span>
           <ChevronRight size={14} className="nav-arrow" />
         </button>
         <button
           className={page === "tournaments" ? "active" : ""}
-          onClick={() => onPage("tournaments")}
+          onClick={() => go("tournaments")}
         >
           <Trophy size={18} />
           <span>Tournaments</span>
@@ -141,15 +164,35 @@ function Sidebar({
         </button>
         <button
           className={page === "leagues" ? "active" : ""}
-          onClick={() => onPage("leagues")}
+          onClick={() => go("leagues")}
         >
           <Gem size={18} />
           <span>My League</span>
           <ChevronRight size={14} className="nav-arrow" />
         </button>
+        <button
+          onClick={() => {
+            onHelp();
+            onClose();
+          }}
+        >
+          <CircleHelp size={18} />
+          <span>Help &amp; About</span>
+          <ChevronRight size={14} className="nav-arrow" />
+        </button>
       </nav>
       <div className="sidebar-bottom">
         <div className="sidebar-separator" />
+        <button className="drawer-help" onClick={onHelp}>
+          <span className="drawer-help-icon">
+            <BookOpen size={16} />
+          </span>
+          <span>
+            <strong>House manual</strong>
+            <small>Every rule, control and mode</small>
+          </span>
+          <ArrowUpRight size={15} />
+        </button>
         <div className="sidebar-profile">
           <div className="small-avatar">Y</div>
           <div>
@@ -189,14 +232,19 @@ function Topbar({
   profile,
   sound,
   onToggleSound,
+  onMenu,
 }: {
   page: Page;
   profile: Profile;
   sound: boolean;
   onToggleSound: () => void;
+  onMenu: () => void;
 }) {
   return (
     <header className="topbar">
+      <button className="icon-button menu-toggle" onClick={onMenu} aria-label="Open menu">
+        <Menu size={19} />
+      </button>
       <div className="breadcrumbs">
         <span>DESERIUS</span>
         <ChevronRight size={13} />
@@ -222,9 +270,14 @@ function Topbar({
           <strong>{formatChips(profile.balance)}</strong>
           <span>PLAY CHIPS</span>
         </div>
-        <div className="top-avatar" title="Local player profile">
+        <button
+          className="top-avatar"
+          onClick={onMenu}
+          title="Your profile and menu"
+          aria-label="Open profile menu"
+        >
           Y
-        </div>
+        </button>
       </div>
     </header>
   );
@@ -815,6 +868,9 @@ export default function App() {
   const [match, setMatch] = useState<MatchConfig | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [toast, setToast] = useState("");
+  const [navOpen, setNavOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpSection, setHelpSection] = useState<HelpSection>("start");
   const [sound, setSound] = useState(() => {
     try {
       return localStorage.getItem("deserius-sound") !== "off";
@@ -885,6 +941,8 @@ export default function App() {
     setProfile(next);
     saveProfile(next);
   };
+  const bonusAvailable =
+    Date.now() - profile.lastBonus >= 24 * 60 * 60 * 1000;
   const toggleSound = () => {
     const next = !sound;
     setSound(next);
@@ -895,6 +953,11 @@ export default function App() {
     } catch {
       /* Sound still works without storage. */
     }
+  };
+  const openHelp = (section: HelpSection = "start") => {
+    setHelpSection(section);
+    setHelpOpen(true);
+    setNavOpen(false);
   };
   const openSetup = (mode: SetupMode) => {
     setStake(profileRef.current.balance >= 100 ? 100 : 0);
@@ -1013,14 +1076,21 @@ export default function App() {
         onPlay={() => openSetup("cpu")}
         profile={profile}
         onBonus={claimBonus}
+        onHelp={() => openHelp("start")}
+        open={navOpen}
+        onClose={() => setNavOpen(false)}
       />
+      {navOpen && (
+        <div className="nav-scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />
+      )}
       <div className="main-shell">
         <Topbar
-            page={page}
-            profile={profile}
-            sound={sound}
-            onToggleSound={toggleSound}
-          />
+          page={page}
+          profile={profile}
+          sound={sound}
+          onToggleSound={toggleSound}
+          onMenu={() => setNavOpen(true)}
+        />
         <main className="page-scroll">
           {page === "lounge" ? (
             <Lounge
@@ -1070,9 +1140,10 @@ export default function App() {
             <Crown size={19} />
             <span>LEAGUE</span>
           </button>
-          <button onClick={claimBonus}>
-            <Sparkles size={19} />
-            <span>BONUS</span>
+          <button onClick={() => setNavOpen(true)} className="mobile-more">
+            <Menu size={19} />
+            <span>MORE</span>
+            {bonusAvailable && <i className="tab-dot" />}
           </button>
         </nav>
       </div>
@@ -1089,6 +1160,12 @@ export default function App() {
           onStart={startMatch}
         />
       )}
+      <HelpCenter
+        open={helpOpen}
+        section={helpSection}
+        onSection={setHelpSection}
+        onClose={() => setHelpOpen(false)}
+      />
       {toast && (
         <div className="toast">
           <Check size={16} /> {toast}

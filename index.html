@@ -21,7 +21,26 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="application-name" content="Deserius Billiards" />
 
-    <link rel="preload" as="image" href="/images/deserius-splash.png" />
+    <!-- one right-sized splash per device class; only the matching one downloads -->
+    <link rel="preload" as="image" href="/images/splash-mobile.jpg" media="(max-width: 699px)" />
+    <link
+      rel="preload"
+      as="image"
+      href="/images/splash-tablet.jpg"
+      media="(min-width: 700px) and (max-aspect-ratio: 4/3)"
+    />
+    <link
+      rel="preload"
+      as="image"
+      href="/images/splash-ultrawide.jpg"
+      media="(min-width: 700px) and (min-aspect-ratio: 2/1)"
+    />
+    <link
+      rel="preload"
+      as="image"
+      href="/images/splash-desktop.jpg"
+      media="(min-width: 700px) and (min-aspect-ratio: 4/3) and (max-aspect-ratio: 2/1)"
+    />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
