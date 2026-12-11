@@ -83,7 +83,7 @@ function TableVisual({ table }: { table: TableSpec }) {
     <div
       className="table-visual"
       style={{
-        background: `radial-gradient(ellipse at 50% 34%, ${table.swatch}, #120c1c 78%)`,
+        background: `linear-gradient(160deg, ${table.palette.rail[0]}, ${table.palette.rail[2]})`,
         borderColor: table.palette.rail[1],
       }}
       aria-hidden="true"
@@ -91,13 +91,21 @@ function TableVisual({ table }: { table: TableSpec }) {
       <span
         className="table-visual-cloth"
         style={{
-          background: `linear-gradient(180deg, ${table.palette.cushion[0]}, ${table.swatch} 45%, ${table.palette.cushion[2]})`,
+          background: `linear-gradient(180deg, ${table.palette.cushion[1]}, ${table.swatch} 45%, ${table.palette.cushion[2]})`,
+          boxShadow: `inset 0 0 0 5px ${table.palette.cushion[0]}, inset 0 0 22px rgba(0, 0, 0, 0.55)`,
         }}
-      />
+      >
+        <i className="table-visual-grain" />
+        <i className="table-visual-line" />
+        <i className="table-visual-spot" />
+        <i className="table-visual-sheen" />
+      </span>
       <i className="table-visual-pocket p1" />
       <i className="table-visual-pocket p2" />
       <i className="table-visual-pocket p3" />
       <i className="table-visual-pocket p4" />
+      <i className="table-visual-pocket side p5" />
+      <i className="table-visual-pocket side p6" />
     </div>
   );
 }
@@ -305,7 +313,7 @@ export default function ShopPage({
                     disabled={equipped}
                     onClick={() => onEquip("tables", table.id)}
                   >
-                    {equipped ? "BOOKED" : "BOOK THIS TABLE"}
+                    {equipped ? "IN PLAY" : "BOOK THIS TABLE"}
                     {!equipped && <ArrowRight size={15} />}
                   </button>
                 ) : (

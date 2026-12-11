@@ -268,12 +268,12 @@ export const TABLES: TableSpec[] = [
     speed: 0.9,
     pocket: 1.1,
     palette: {
-      cloth: [24, 104, 84],
+      cloth: [18, 94, 76],
       rail: ["#4a3a2a", "#2e241b", "#181310"],
-      cushion: ["#54c6a4", "#2b8a72", "#154a3d"],
+      cushion: ["#43ab8f", "#22735f", "#0f3c33"],
       neon: "rgba(120,255,214,0.35)",
     },
-    swatch: "#186854",
+    swatch: "#135c4a",
     accent: "#79e6c4",
   },
   {

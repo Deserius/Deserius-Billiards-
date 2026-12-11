@@ -101,13 +101,15 @@ export default function ProfilePage({
 
         <div className="profile-actions">
           <button className="primary-button" onClick={onEdit}>
-            <Pencil size={15} /> EDIT CLUB CARD
+            <Pencil size={15} /> <span className="action-label">EDIT CLUB CARD</span>
           </button>
           <button className="secondary-button" onClick={onShop}>
-            <Sparkles size={15} /> THE PRO SHOP <ArrowUpRight size={14} />
+            <Sparkles size={15} /> <span className="action-label">THE PRO SHOP</span>{" "}
+            <ArrowUpRight size={14} className="action-arrow" />
           </button>
           <button className="secondary-button" onClick={onTrophies}>
-            <Trophy size={15} /> TROPHY ROOM <ArrowUpRight size={14} />
+            <Trophy size={15} /> <span className="action-label">TROPHY ROOM</span>{" "}
+            <ArrowUpRight size={14} className="action-arrow" />
           </button>
         </div>
       </div>
@@ -198,7 +200,9 @@ export default function ProfilePage({
                       ? "TOURNAMENT"
                       : match.mode === "local"
                         ? "FRIENDLY"
-                        : "CPU"}
+                        : match.mode === "cpu"
+                          ? "CPU"
+                          : "MATCH"}
                   </span>
                   {match.stake > 0 && (
                     <span className="recent-stake">
