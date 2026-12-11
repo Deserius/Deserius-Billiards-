@@ -7570,3 +7570,12 @@ kbd {
     display: none;
   }
 }
+
+.recent-when {
+  min-width: 52px;
+  text-align: right;
+  font-size: 7.5px;
+  letter-spacing: 0.12em;
+  font-weight: 800;
+  color: #6f6379;
+}

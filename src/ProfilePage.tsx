@@ -25,6 +25,15 @@ import { AvatarBadge } from "./avatars";
 import { getCue, getTable } from "./shop";
 import { TROPHIES } from "./trophies";
 
+function whenLabel(at: number) {
+  const days = Math.floor((Date.now() - at) / 86_400_000);
+  if (days <= 0) return "TODAY";
+  if (days === 1) return "YESTERDAY";
+  if (days < 7) return `${days}D AGO`;
+  if (days < 30) return `${Math.floor(days / 7)}W AGO`;
+  return `${Math.floor(days / 30)}MO AGO`;
+}
+
 export default function ProfilePage({
   profile,
   onEdit,
@@ -209,6 +218,7 @@ export default function ProfilePage({
                       <Coins size={11} /> {formatChips(match.stake)}
                     </span>
                   )}
+                  <span className="recent-when">{whenLabel(match.at)}</span>
                 </div>
               ))}
             </div>
