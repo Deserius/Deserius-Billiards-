@@ -1,87 +1,316 @@
-// Tiny synthesized sound effects (no audio assets). The context is created on
-// the first user gesture, as browsers require.
+// Sample-based pool audio.
+//
+// The effects are recorded-style one-shots in /public/sounds: phenolic ball
+// clicks, a timber-and-rubber cushion thud, a ball dropping into the return,
+// and a leather cue tip. Each playback is lightly randomised in pitch, level
+// and stereo position so repeated collisions never sound machine-gunned, and
+// a short convolution tail places the table in a large, quiet room.
+//
+// The context is created on the first user gesture, as browsers require. If a
+// sample has not decoded yet (or the files cannot be fetched at all) a compact
+// synthesiser stands in, so the table is never silent.
+
+type SampleName =
+  | "ball-hit-1"
+  | "ball-hit-2"
+  | "ball-hit-3"
+  | "cushion"
+  | "pocket"
+  | "cue-strike"
+  | "ui-tick";
+
+const SAMPLE_NAMES: SampleName[] = [
+  "ball-hit-1",
+  "ball-hit-2",
+  "ball-hit-3",
+  "cushion",
+  "pocket",
+  "cue-strike",
+  "ui-tick",
+];
+
 let ac: AudioContext | null = null;
+let master: GainNode | null = null;
+let wet: GainNode | null = null;
 let enabled = true;
-let noiseBuf: AudioBuffer | null = null;
+let loading = false;
+let armed = false; // a user gesture has unlocked audio
+
+const buffers = new Map<SampleName, AudioBuffer>();
 const last: Record<string, number> = {};
 
-function ready(key: string, gap: number): AudioContext | null {
-  if (!enabled || !ac || ac.state !== 'running') return null;
-  const t = ac.currentTime;
-  if (t - (last[key] ?? -1) < gap) return null;    // avoid stacking identical sounds
-  last[key] = t;
-  return ac;
+function clamp(v: number, lo: number, hi: number) {
+  return Math.min(hi, Math.max(lo, v));
 }
 
-function tone(a: AudioContext, f0: number, f1: number, dur: number, vol: number, type: OscillatorType = 'sine') {
-  const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
-  o.type = type;
-  o.frequency.setValueAtTime(f0, t);
-  o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g);
-  g.connect(a.destination);
-  o.start(t);
-  o.stop(t + dur + 0.02);
+function rand(min: number, max: number) {
+  return min + Math.random() * (max - min);
 }
 
-function noise(a: AudioContext, dur: number, vol: number, freq: number, type: BiquadFilterType = 'lowpass') {
-  if (!noiseBuf) {
-    noiseBuf = a.createBuffer(1, Math.floor(a.sampleRate * 0.4), a.sampleRate);
-    const d = noiseBuf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+/** A plausible hall: exponentially decaying noise, gently low-passed. */
+function roomImpulse(a: AudioContext): AudioBuffer {
+  const seconds = 0.85;
+  const length = Math.floor(a.sampleRate * seconds);
+  const buffer = a.createBuffer(2, length, a.sampleRate);
+  for (let channel = 0; channel < 2; channel++) {
+    const data = buffer.getChannelData(channel);
+    let smooth = 0;
+    for (let i = 0; i < length; i++) {
+      const t = i / length;
+      const decay = Math.pow(1 - t, 2.6);
+      smooth = smooth * 0.72 + (Math.random() * 2 - 1) * 0.28;
+      data[i] = smooth * decay;
+    }
   }
-  const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), t = a.currentTime;
-  s.buffer = noiseBuf;
-  f.type = type;
-  f.frequency.value = freq;
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(f);
-  f.connect(g);
-  g.connect(a.destination);
-  s.start(t);
-  s.stop(t + dur + 0.02);
+  return buffer;
 }
+
+function context(): AudioContext | null {
+  if (!enabled) return null;
+  if (!ac) {
+    try {
+      const w = window as unknown as {
+        AudioContext?: typeof AudioContext;
+        webkitAudioContext?: typeof AudioContext;
+      };
+      const Ctor = w.AudioContext ?? w.webkitAudioContext;
+      if (!Ctor) return null;
+      ac = new Ctor();
+      master = ac.createGain();
+      master.gain.value = 0.85;
+      master.connect(ac.destination);
+
+      const convolver = ac.createConvolver();
+      convolver.buffer = roomImpulse(ac);
+      wet = ac.createGain();
+      wet.gain.value = 0.14;
+      wet.connect(convolver);
+      convolver.connect(master);
+    } catch {
+      ac = null; // audio unavailable: the game simply stays silent
+      master = null;
+      wet = null;
+    }
+  }
+  if (ac && ac.state === "suspended") void ac.resume();
+  return ac && ac.state === "running" ? ac : null;
+}
+
+async function loadSamples(a: AudioContext) {
+  if (loading) return;
+  loading = true;
+  await Promise.allSettled(
+    SAMPLE_NAMES.map(async (name) => {
+      try {
+        const response = await fetch(`/sounds/${name}.wav`);
+        if (!response.ok) return;
+        const bytes = await response.arrayBuffer();
+        const decoded = await a.decodeAudioData(bytes);
+        buffers.set(name, decoded);
+      } catch {
+        // Keep the synthesiser fallback for this voice.
+      }
+    }),
+  );
+}
+
+type PlayOptions = {
+  gain?: number;
+  rate?: number;
+  pan?: number;
+  key?: string;
+  gap?: number;
+};
+
+function playSample(name: SampleName, options: PlayOptions = {}) {
+  const a = context();
+  if (!a || !master) return false;
+  const buffer = buffers.get(name);
+  if (!buffer) return false;
+
+  const key = options.key ?? name;
+  const now = a.currentTime;
+  if (options.gap !== undefined && now - (last[key] ?? -1) < options.gap)
+    return true;
+  last[key] = now;
+
+  const source = a.createBufferSource();
+  source.buffer = buffer;
+  source.playbackRate.value = options.rate ?? 1;
+
+  const gain = a.createGain();
+  gain.gain.value = options.gain ?? 0.7;
+
+  source.connect(gain);
+  if (a.createStereoPanner) {
+    const panner = a.createStereoPanner();
+    panner.pan.value = clamp(options.pan ?? 0, -1, 1);
+    gain.connect(panner);
+    panner.connect(master);
+    if (wet) panner.connect(wet);
+  } else {
+    gain.connect(master);
+    if (wet) gain.connect(wet);
+  }
+
+  source.start(now);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Fallback synthesis (used until the samples are decoded).
+// ---------------------------------------------------------------------------
+
+let noiseBuffer: AudioBuffer | null = null;
+
+function fallbackNoise(a: AudioContext) {
+  if (!noiseBuffer) {
+    noiseBuffer = a.createBuffer(
+      1,
+      Math.floor(a.sampleRate * 0.4),
+      a.sampleRate,
+    );
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuffer;
+}
+
+function tone(
+  f0: number,
+  f1: number,
+  duration: number,
+  volume: number,
+  type: OscillatorType = "sine",
+) {
+  const a = context();
+  if (!a || !master) return;
+  const osc = a.createOscillator();
+  const gain = a.createGain();
+  const now = a.currentTime;
+  osc.type = type;
+  osc.frequency.setValueAtTime(f0, now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + duration);
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  osc.connect(gain);
+  gain.connect(master);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+function noise(
+  duration: number,
+  volume: number,
+  frequency: number,
+  type: BiquadFilterType = "lowpass",
+) {
+  const a = context();
+  if (!a || !master) return;
+  const source = a.createBufferSource();
+  const filter = a.createBiquadFilter();
+  const gain = a.createGain();
+  const now = a.currentTime;
+  source.buffer = fallbackNoise(a);
+  filter.type = type;
+  filter.frequency.value = frequency;
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(master);
+  source.start(now);
+  source.stop(now + duration + 0.02);
+}
+
+const BALL_VOICES: SampleName[] = ["ball-hit-1", "ball-hit-2", "ball-hit-3"];
 
 export const sfx = {
+  /** Create or resume the audio context. Must be called from a user gesture. */
   unlock() {
-    try {
-      if (!ac) {
-        const w = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
-        const Ctor = w.AudioContext ?? w.webkitAudioContext;
-        if (Ctor) ac = new Ctor();
-      }
-      if (ac && ac.state === 'suspended') void ac.resume();
-    } catch {
-      ac = null;   // audio unavailable: the game simply stays silent
+    armed = true;
+    const a = context();
+    if (a) void loadSamples(a);
+  },
+  setEnabled(value: boolean) {
+    enabled = value;
+    if (!value && master && ac)
+      master.gain.setTargetAtTime(0, ac.currentTime, 0.01);
+    else if (value && master && ac)
+      master.gain.setTargetAtTime(0.85, ac.currentTime, 0.01);
+    // Only spin the context back up once a gesture has unlocked audio.
+    if (value && armed) this.unlock();
+  },
+  /** Ball on ball. `v` is 0..1 impact strength. */
+  hit(v: number) {
+    const strength = clamp(v, 0, 1);
+    if (strength < 0.02) return;
+    const voice = BALL_VOICES[Math.floor(Math.random() * BALL_VOICES.length)];
+    const played = playSample(voice, {
+      key: "hit",
+      gap: 0.011,
+      gain: 0.1 + 0.62 * Math.pow(strength, 0.72),
+      rate: rand(0.9, 1.12),
+      pan: rand(-0.3, 0.3),
+    });
+    if (!played) {
+      tone(
+        2300 + 900 * strength,
+        1500,
+        0.035,
+        0.05 + 0.3 * strength,
+        "triangle",
+      );
+      noise(0.03, 0.04 + 0.24 * strength, 3200, "highpass");
     }
   },
-  setEnabled(v: boolean) { enabled = v; },
-  hit(v: number) {
-    const a = ready('hit', 0.012);
-    if (!a) return;
-    const g = 0.05 + 0.3 * v;
-    tone(a, 2300 + 900 * v, 1500, 0.035, g, 'triangle');
-    noise(a, 0.03, g * 0.8, 3200, 'highpass');
-  },
+  /** Cushion contact. */
   rail(v: number) {
-    const a = ready('rail', 0.03);
-    if (!a) return;
-    tone(a, 150, 70, 0.11, 0.1 + 0.3 * v);
-    noise(a, 0.06, 0.05 + 0.1 * v, 500);
+    const strength = clamp(v, 0, 1);
+    const played = playSample("cushion", {
+      key: "rail",
+      gap: 0.028,
+      gain: 0.12 + 0.5 * Math.pow(strength, 0.8),
+      rate: rand(0.93, 1.06),
+      pan: rand(-0.4, 0.4),
+    });
+    if (!played) {
+      tone(150, 70, 0.11, 0.1 + 0.3 * strength);
+      noise(0.06, 0.05 + 0.1 * strength, 500);
+    }
   },
+  /** Ball falling into a pocket. */
   pocket() {
-    const a = ready('pocket', 0.05);
-    if (!a) return;
-    tone(a, 110, 45, 0.3, 0.4);
-    noise(a, 0.28, 0.25, 420);
+    const played = playSample("pocket", {
+      gain: 0.78,
+      rate: rand(0.95, 1.05),
+      pan: rand(-0.25, 0.25),
+    });
+    if (!played) {
+      tone(110, 45, 0.3, 0.4);
+      noise(0.28, 0.25, 420);
+    }
   },
+  /** Leather tip meeting the cue ball. */
   cue(v: number) {
-    const a = ready('cue', 0.05);
-    if (!a) return;
-    tone(a, 700, 260, 0.06, 0.2 + 0.3 * v, 'triangle');
-    noise(a, 0.04, 0.15 + 0.2 * v, 1800, 'bandpass');
+    const strength = clamp(v, 0, 1);
+    const played = playSample("cue-strike", {
+      gain: 0.28 + 0.42 * strength,
+      rate: rand(0.96, 1.05),
+      pan: rand(-0.15, 0.15),
+    });
+    if (!played) {
+      tone(700, 260, 0.06, 0.2 + 0.3 * strength, "triangle");
+      noise(0.04, 0.15 + 0.2 * strength, 1800, "bandpass");
+    }
+  },
+  /** Quiet interface tick for buttons and navigation. */
+  ui() {
+    const played = playSample("ui-tick", {
+      gain: 0.12,
+      rate: rand(0.97, 1.06),
+      pan: rand(-0.2, 0.2),
+    });
+    if (!played) noise(0.01, 0.02, 2600, "highpass");
   },
 };

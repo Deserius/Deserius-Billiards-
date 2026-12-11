@@ -1,19 +1,43 @@
 // Game controller: loop, input, cue strike, aim guide and 8-ball rules.
 import {
-  ACTIVE, SINKING, FOOT_X, HEAD_X, MAX_SPEED, MID_Y, POCKETS, R, TB, VIEW_H, VIEW_W,
-  atRest, castAim, createBalls, rayBalls, step, updateSinking,
-} from './physics';
-import type { Ball, Hit } from './physics';
-import type { Difficulty } from './arena';
-import { ballSprite } from './ballRender';
-import { drawCue, renderTable, shadowSprite } from './tableRender';
-import { sfx } from './audio';
+  ACTIVE,
+  SINKING,
+  FOOT_X,
+  HEAD_X,
+  MAX_SPEED,
+  MID_Y,
+  POCKETS,
+  R,
+  TB,
+  VIEW_H,
+  VIEW_W,
+  atRest,
+  castAim,
+  createBalls,
+  rayBalls,
+  step,
+  updateSinking,
+} from "./physics";
+import type { Ball, Hit } from "./physics";
+import type { Difficulty } from "./arena";
+import { ballSprite } from "./ballRender";
+import { drawCue, renderTable, shadowSprite } from "./tableRender";
+import { sfx } from "./audio";
 
-export type Phase = 'aim' | 'strike' | 'roll' | 'place' | 'over';
-export type Group = 'solids' | 'stripes' | null;
+export type Phase = "aim" | "strike" | "roll" | "place" | "over";
+export type Group = "solids" | "stripes" | null;
 export interface Hud {
-  phase: Phase; turn: number; groups: Group[]; onEight: boolean[]; potted: number[];
-  msg: string; note: string; winner: number; power: number; spinX: number; spinY: number;
+  phase: Phase;
+  turn: number;
+  groups: Group[];
+  onEight: boolean[];
+  potted: number[];
+  msg: string;
+  note: string;
+  winner: number;
+  power: number;
+  spinX: number;
+  spinY: number;
   cpuTurn: boolean;
 }
 
@@ -23,10 +47,11 @@ export interface GameOptions {
   names?: [string, string];
 }
 
-const H = 1 / 480;          // physics sub-step
-const STRIKE = 0.13;        // cue forward stroke duration
+const H = 1 / 480; // physics sub-step
+const STRIKE = 0.13; // cue forward stroke duration
 const TAU = Math.PI * 2;
-const groupOf = (id: number): Group => (id >= 1 && id <= 7 ? 'solids' : id >= 9 ? 'stripes' : null);
+const groupOf = (id: number): Group =>
+  id >= 1 && id <= 7 ? "solids" : id >= 9 ? "stripes" : null;
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
 export class Game {
@@ -34,18 +59,18 @@ export class Game {
   private g: CanvasRenderingContext2D;
   private onHud: (h: Hud) => void;
   private options: GameOptions;
-  private table = document.createElement('canvas');
+  private table = document.createElement("canvas");
   private shadow = shadowSprite();
   private ro: ResizeObserver;
   private balls: Ball[] = createBalls();
-  private phase: Phase = 'aim';
+  private phase: Phase = "aim";
   private turn = 0;
   private groups: Group[] = [null, null];
   private winner = -1;
-  private msg = '';
-  private note = '';
+  private msg = "";
+  private note = "";
   private isBreak = true;
-  private aim = 0;            // direction the cue ball will travel (cue ball -> pointer)
+  private aim = 0; // direction the cue ball will travel (cue ball -> pointer)
   private power = 0.6;
   private spinX = 0;
   private spinY = 0;
@@ -64,7 +89,12 @@ export class Game {
   private cueFade = 0;
   private cueX = 0;
   private cueY = 0;
-  private shot = { first: -1, potted: [] as number[], isBreak: true, onEight: false };
+  private shot = {
+    first: -1,
+    potted: [] as number[],
+    isBreak: true,
+    onEight: false,
+  };
   private hits: Hit[] = [];
   private fx: { x: number; y: number; t: number; v: number }[] = [];
   private dead = false;
@@ -72,62 +102,76 @@ export class Game {
   private cpuTimer = 0;
   private cpuPlanned = false;
 
-  constructor(canvas: HTMLCanvasElement, onHud: (h: Hud) => void, options: GameOptions = {}) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    onHud: (h: Hud) => void,
+    options: GameOptions = {},
+  ) {
     this.canvas = canvas;
-    this.g = canvas.getContext('2d')!;
+    this.g = canvas.getContext("2d")!;
     this.onHud = onHud;
     this.options = options;
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
-    canvas.addEventListener('pointermove', this.onMove);
-    canvas.addEventListener('pointerdown', this.onDown);
-    canvas.addEventListener('pointerup', this.onUp);
-    canvas.addEventListener('pointercancel', this.onCancel);
-    canvas.addEventListener('wheel', this.onWheel, { passive: false });
-    canvas.addEventListener('contextmenu', this.onMenu);
-    window.addEventListener('keydown', this.onKey);
+    canvas.addEventListener("pointermove", this.onMove);
+    canvas.addEventListener("pointerdown", this.onDown);
+    canvas.addEventListener("pointerup", this.onUp);
+    canvas.addEventListener("pointercancel", this.onCancel);
+    canvas.addEventListener("wheel", this.onWheel, { passive: false });
+    canvas.addEventListener("contextmenu", this.onMenu);
+    window.addEventListener("keydown", this.onKey);
     this.resize();
     this.announce();
     this.raf = requestAnimationFrame(this.frame);
   }
 
   // ── Public API ────────────────────────────────────────────────
-  private get cpuTurn() { return Boolean(this.options.cpu && this.turn === 1); }
+  private get cpuTurn() {
+    return Boolean(this.options.cpu && this.turn === 1);
+  }
 
-  setInputEnabled(enabled: boolean) { this.inputEnabled = enabled; this.down = false; }
+  setInputEnabled(enabled: boolean) {
+    this.inputEnabled = enabled;
+    this.down = false;
+  }
 
   setPower(p: number) {
-    if (!this.inputEnabled || this.cpuTurn || this.phase !== 'aim') return;
-    this.power = clamp(p, 0.02, 1); this.emit();
+    if (!this.inputEnabled || this.cpuTurn || this.phase !== "aim") return;
+    this.power = clamp(p, 0.02, 1);
+    this.emit();
   }
 
   setSpin(x: number, y: number) {
-    if (!this.inputEnabled || this.cpuTurn || this.phase !== 'aim') return;
+    if (!this.inputEnabled || this.cpuTurn || this.phase !== "aim") return;
     const l = Math.hypot(x, y);
-    if (l > 1) { x /= l; y /= l; }
-    this.spinX = x; this.spinY = y;
+    if (l > 1) {
+      x /= l;
+      y /= l;
+    }
+    this.spinX = x;
+    this.spinY = y;
     this.emit();
   }
 
   shoot() {
-    if (!this.inputEnabled || this.phase !== 'aim' || this.cpuTurn) return;
+    if (!this.inputEnabled || this.phase !== "aim" || this.cpuTurn) return;
     sfx.unlock();
     this.startStrike();
   }
 
   private startStrike() {
-    this.phase = 'strike';
+    this.phase = "strike";
     this.strikeT = 0;
     this.emit();
   }
 
   reset() {
     this.balls = createBalls();
-    this.phase = 'aim';
+    this.phase = "aim";
     this.turn = 0;
     this.groups = [null, null];
     this.winner = -1;
-    this.note = '';
+    this.note = "";
     this.isBreak = true;
     this.aim = 0;
     this.spinX = this.spinY = 0;
@@ -143,18 +187,20 @@ export class Game {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     const c = this.canvas;
-    c.removeEventListener('pointermove', this.onMove);
-    c.removeEventListener('pointerdown', this.onDown);
-    c.removeEventListener('pointerup', this.onUp);
-    c.removeEventListener('pointercancel', this.onCancel);
-    c.removeEventListener('wheel', this.onWheel);
-    c.removeEventListener('contextmenu', this.onMenu);
-    window.removeEventListener('keydown', this.onKey);
+    c.removeEventListener("pointermove", this.onMove);
+    c.removeEventListener("pointerdown", this.onDown);
+    c.removeEventListener("pointerup", this.onUp);
+    c.removeEventListener("pointercancel", this.onCancel);
+    c.removeEventListener("wheel", this.onWheel);
+    c.removeEventListener("contextmenu", this.onMenu);
+    window.removeEventListener("keydown", this.onKey);
   }
 
   // ── Layout ────────────────────────────────────────────────────
   private resize() {
-    const c = this.canvas, w = c.clientWidth, h = c.clientHeight;
+    const c = this.canvas,
+      w = c.clientWidth,
+      h = c.clientHeight;
     if (!w || !h) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     c.width = Math.round(w * dpr);
@@ -165,7 +211,7 @@ export class Game {
     const t = this.table;
     t.width = Math.ceil(VIEW_W * this.s);
     t.height = Math.ceil(VIEW_H * this.s);
-    const tg = t.getContext('2d')!;
+    const tg = t.getContext("2d")!;
     tg.setTransform(this.s, 0, 0, this.s, 0, 0);
     renderTable(tg, this.s);
     for (const b of this.balls) b.dirty = true;
@@ -181,13 +227,15 @@ export class Game {
   }
 
   private aimAtMouse() {
-    const c = this.balls[0], dx = this.mouse.x - c.x, dy = this.mouse.y - c.y;
+    const c = this.balls[0],
+      dx = this.mouse.x - c.x,
+      dy = this.mouse.y - c.y;
     if (dx * dx + dy * dy > 0.0001) this.aim = Math.atan2(dy, dx);
   }
 
   private track() {
-    if (this.phase === 'aim') this.aimAtMouse();
-    else if (this.phase === 'place') {
+    if (this.phase === "aim") this.aimAtMouse();
+    else if (this.phase === "place") {
       const c = this.balls[0];
       c.x = clamp(this.mouse.x, TB.l + R, TB.r - R);
       c.y = clamp(this.mouse.y, TB.t + R, TB.b - R);
@@ -199,9 +247,9 @@ export class Game {
     if (!this.inputEnabled || this.cpuTurn) return;
     const samples = e.getCoalescedEvents?.();
     this.setMouse(samples?.length ? samples[samples.length - 1] : e);
-    if (e.pointerType === 'mouse' || this.down) {
+    if (e.pointerType === "mouse" || this.down) {
       this.track();
-      if (this.phase === 'aim' || this.phase === 'place') this.draw();
+      if (this.phase === "aim" || this.phase === "place") this.draw();
     }
   };
 
@@ -209,7 +257,7 @@ export class Game {
     if (!this.inputEnabled || this.cpuTurn) return;
     sfx.unlock();
     this.down = true;
-    if (e.pointerType !== 'mouse') this.canvas.setPointerCapture(e.pointerId);
+    if (e.pointerType !== "mouse") this.canvas.setPointerCapture(e.pointerId);
     this.setMouse(e);
     this.track();
   };
@@ -217,16 +265,25 @@ export class Game {
   private onUp = (e: PointerEvent) => {
     this.down = false;
     if (!this.inputEnabled || this.cpuTurn) return;
-    if (this.phase === 'place') {
-      if (this.placeOk) { this.phase = 'aim'; this.note = ''; this.announce(); }
+    if (this.phase === "place") {
+      if (this.placeOk) {
+        this.phase = "aim";
+        this.note = "";
+        this.announce();
+      }
       return;
     }
     // Mouse: click to shoot. Touch: drag to aim, then use the Shoot button.
-    if (this.phase === 'aim' && e.pointerType === 'mouse' && e.button === 0) this.shoot();
+    if (this.phase === "aim" && e.pointerType === "mouse" && e.button === 0)
+      this.shoot();
   };
 
-  private onCancel = () => { this.down = false; };
-  private onMenu = (e: Event) => { e.preventDefault(); };
+  private onCancel = () => {
+    this.down = false;
+  };
+  private onMenu = (e: Event) => {
+    e.preventDefault();
+  };
 
   private onWheel = (e: WheelEvent) => {
     if (!this.inputEnabled) return;
@@ -237,22 +294,35 @@ export class Game {
 
   private onKey = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
-    if (t && typeof t.closest === 'function' && t.closest('button, input, textarea')) return;
+    if (
+      t &&
+      typeof t.closest === "function" &&
+      t.closest("button, input, textarea")
+    )
+      return;
     if (!this.inputEnabled || this.cpuTurn) return;
-    if (e.code === 'Space') { e.preventDefault(); this.shoot(); }
-    else if (this.phase === 'aim' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+    if (e.code === "Space") {
       e.preventDefault();
-      this.aim += (e.code === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.002 : 0.012);
-    } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+      this.shoot();
+    } else if (
+      this.phase === "aim" &&
+      (e.code === "ArrowLeft" || e.code === "ArrowRight")
+    ) {
       e.preventDefault();
-      this.setPower(this.power + (e.code === 'ArrowUp' ? 0.02 : -0.02));
+      this.aim +=
+        (e.code === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 0.002 : 0.012);
+    } else if (e.code === "ArrowUp" || e.code === "ArrowDown") {
+      e.preventDefault();
+      this.setPower(this.power + (e.code === "ArrowUp" ? 0.02 : -0.02));
     }
   };
 
   // ── Rules helpers ─────────────────────────────────────────────
   private cleared(i: number): boolean {
     const g = this.groups[i];
-    return !!g && !this.balls.some((b) => b.state === ACTIVE && groupOf(b.id) === g);
+    return (
+      !!g && !this.balls.some((b) => b.state === ACTIVE && groupOf(b.id) === g)
+    );
   }
 
   private legalFirst(id: number): boolean {
@@ -272,42 +342,70 @@ export class Game {
 
   private spot(id: number, x: number, dir: number) {
     const b = this.balls[id];
-    let sx = clamp(x, TB.l + R, TB.r - R), sy = MID_Y, found = false;
+    let sx = clamp(x, TB.l + R, TB.r - R),
+      sy = MID_Y,
+      found = false;
     for (let distance = 0; distance <= TB.w && !found; distance += 2) {
       for (const sign of [dir, -dir]) {
         const candidate = x + sign * distance;
-        if (candidate >= TB.l + R && candidate <= TB.r - R && this.free(candidate, MID_Y, id)) {
-          sx = candidate; found = true; break;
+        if (
+          candidate >= TB.l + R &&
+          candidate <= TB.r - R &&
+          this.free(candidate, MID_Y, id)
+        ) {
+          sx = candidate;
+          found = true;
+          break;
         }
       }
     }
     for (let yy = TB.t + R; !found && yy <= TB.b - R; yy += 2 * R + 1) {
       for (let xx = TB.l + R; xx <= TB.r - R; xx += 2 * R + 1) {
-        if (this.free(xx, yy, id)) { sx = xx; sy = yy; found = true; break; }
+        if (this.free(xx, yy, id)) {
+          sx = xx;
+          sy = yy;
+          found = true;
+          break;
+        }
       }
     }
-    b.x = sx; b.y = sy;
+    b.x = sx;
+    b.y = sy;
     b.vx = b.vy = b.wx = b.wy = b.sz = 0;
-    b.state = ACTIVE; b.sink = 0; b.dirty = true;
+    b.state = ACTIVE;
+    b.sink = 0;
+    b.dirty = true;
   }
 
   private emit() {
     this.onHud({
-      phase: this.phase, turn: this.turn, groups: [...this.groups],
+      phase: this.phase,
+      turn: this.turn,
+      groups: [...this.groups],
       onEight: [this.cleared(0), this.cleared(1)],
-      potted: this.balls.filter((b) => b.id > 0 && b.state !== ACTIVE).map((b) => b.id),
-      msg: this.msg, note: this.note, winner: this.winner,
-      power: this.power, spinX: this.spinX, spinY: this.spinY,
+      potted: this.balls
+        .filter((b) => b.id > 0 && b.state !== ACTIVE)
+        .map((b) => b.id),
+      msg: this.msg,
+      note: this.note,
+      winner: this.winner,
+      power: this.power,
+      spinX: this.spinX,
+      spinY: this.spinY,
       cpuTurn: this.cpuTurn,
     });
   }
 
   private announce() {
-    const p = this.options.names?.[this.turn] ?? `Player ${this.turn + 1}`, g = this.groups[this.turn];
-    if (this.phase === 'place') this.msg = `${p} - ball in hand`;
+    const p = this.options.names?.[this.turn] ?? `Player ${this.turn + 1}`,
+      g = this.groups[this.turn];
+    if (this.phase === "place") this.msg = `${p} - ball in hand`;
     else if (this.isBreak) this.msg = `${p} to break`;
     else if (!g) this.msg = `${p} - open table`;
-    else this.msg = this.cleared(this.turn) ? `${p} - on the 8-ball` : `${p} - ${g}`;
+    else
+      this.msg = this.cleared(this.turn)
+        ? `${p} - on the 8-ball`
+        : `${p} - ${g}`;
     this.emit();
   }
 
@@ -315,26 +413,38 @@ export class Game {
   private launch() {
     const c = this.balls[0];
     const v0 = MAX_SPEED * (0.04 + 0.96 * this.power);
-    const dx = Math.cos(this.aim), dy = Math.sin(this.aim);
-    const side = this.spinX * 0.5, top = -this.spinY * 0.5;   // tip offset in ball radii
-    c.vx = dx * v0; c.vy = dy * v0;                            // along the stick, away from it
-    c.wx = dx * 2.5 * top * v0; c.wy = dy * 2.5 * top * v0;    // follow (+) / draw (-)
-    c.sz = -2.5 * side * v0;                                   // english
-    this.shot = { first: -1, potted: [], isBreak: this.isBreak, onEight: this.cleared(this.turn) };
-    this.cueX = c.x; this.cueY = c.y;
+    const dx = Math.cos(this.aim),
+      dy = Math.sin(this.aim);
+    const side = this.spinX * 0.5,
+      top = -this.spinY * 0.5; // tip offset in ball radii
+    c.vx = dx * v0;
+    c.vy = dy * v0; // along the stick, away from it
+    c.wx = dx * 2.5 * top * v0;
+    c.wy = dy * 2.5 * top * v0; // follow (+) / draw (-)
+    c.sz = -2.5 * side * v0; // english
+    this.shot = {
+      first: -1,
+      potted: [],
+      isBreak: this.isBreak,
+      onEight: this.cleared(this.turn),
+    };
+    this.cueX = c.x;
+    this.cueY = c.y;
     this.cueFade = 1;
     this.acc = 0;
     this.rollT = 0;
-    this.phase = 'roll';
+    this.phase = "roll";
     sfx.cue(this.power);
     this.emit();
   }
 
   private onHit(h: Hit) {
     if (h.kind === 0) {
-      if (this.shot.first < 0 && (h.a === 0 || h.b === 0)) this.shot.first = h.a === 0 ? h.b : h.a;
+      if (this.shot.first < 0 && (h.a === 0 || h.b === 0))
+        this.shot.first = h.a === 0 ? h.b : h.a;
       if (h.v > 25) sfx.hit(Math.min(1, h.v / 900));
-      if (h.v > 220) this.fx.push({ x: h.x, y: h.y, t: 0, v: Math.min(1, h.v / 1400) });
+      if (h.v > 220)
+        this.fx.push({ x: h.x, y: h.y, t: 0, v: Math.min(1, h.v / 1400) });
     } else if (h.kind === 1) {
       if (h.v > 40) sfx.rail(Math.min(1, h.v / 900));
     } else {
@@ -346,18 +456,22 @@ export class Game {
 
   private resolve() {
     const { first, potted, isBreak, onEight } = this.shot;
-    const me = this.turn, opp = 1 - me, grp = this.groups[me];
+    const me = this.turn,
+      opp = 1 - me,
+      grp = this.groups[me];
     for (const b of this.balls) b.sz = 0;
     this.isBreak = false;
     const scratch = potted.includes(0);
 
-    let foul = '';
-    if (scratch) foul = 'cue ball pocketed';
-    else if (first < 0) foul = 'no ball was hit';
+    let foul = "";
+    if (scratch) foul = "cue ball pocketed";
+    else if (first < 0) foul = "no ball was hit";
     else if (!isBreak) {
-      if (onEight) { if (first !== 8) foul = 'the 8-ball had to be hit first'; }
-      else if (first === 8) foul = 'the 8-ball was hit first';
-      else if (grp && groupOf(first) !== grp) foul = `a ${grp === 'solids' ? 'solid' : 'stripe'} had to be hit first`;
+      if (onEight) {
+        if (first !== 8) foul = "the 8-ball had to be hit first";
+      } else if (first === 8) foul = "the 8-ball was hit first";
+      else if (grp && groupOf(first) !== grp)
+        foul = `a ${grp === "solids" ? "solid" : "stripe"} had to be hit first`;
     }
 
     if (potted.includes(8)) {
@@ -365,9 +479,13 @@ export class Game {
       else {
         const win = onEight && !foul;
         this.winner = win ? me : opp;
-        this.phase = 'over';
+        this.phase = "over";
         this.msg = `${this.options.names?.[this.winner] ?? `Player ${this.winner + 1}`} wins!`;
-        this.note = win ? '8-ball pocketed cleanly.' : foul ? `8-ball pocketed on a foul (${foul}).` : '8-ball pocketed too early.';
+        this.note = win
+          ? "8-ball pocketed cleanly."
+          : foul
+            ? `8-ball pocketed on a foul (${foul}).`
+            : "8-ball pocketed too early.";
         this.emit();
         return;
       }
@@ -381,7 +499,7 @@ export class Game {
         if (objs.length) {
           const gr = groupOf(objs[0]);
           this.groups[me] = gr;
-          this.groups[opp] = gr === 'solids' ? 'stripes' : 'solids';
+          this.groups[opp] = gr === "solids" ? "stripes" : "solids";
           keep = true;
         }
       } else keep = objs.some((id) => groupOf(id) === grp);
@@ -390,13 +508,13 @@ export class Game {
     if (foul) {
       if (scratch) this.spot(0, HEAD_X, -1);
       this.turn = opp;
-      this.phase = 'place';
+      this.phase = "place";
       this.placeOk = true;
       this.note = `Foul: ${foul}. Click the table to place the cue ball.`;
     } else {
       if (!keep) this.turn = opp;
-      this.phase = 'aim';
-      this.note = keep ? 'Good shot, shoot again.' : '';
+      this.phase = "aim";
+      this.note = keep ? "Good shot, shoot again." : "";
       this.aimAtMouse();
     }
     this.spinX = this.spinY = 0;
@@ -415,12 +533,13 @@ export class Game {
 
   private update(dt: number) {
     this.time += dt;
-    if (this.phase === 'strike') {
+    if (this.phase === "strike") {
       this.strikeT += dt;
       if (this.strikeT >= STRIKE) this.launch();
-    } else if (this.cueFade > 0) this.cueFade = Math.max(0, this.cueFade - dt * 3.5);
+    } else if (this.cueFade > 0)
+      this.cueFade = Math.max(0, this.cueFade - dt * 3.5);
 
-    if (this.phase === 'roll') {
+    if (this.phase === "roll") {
       this.acc += dt;
       while (this.acc >= H) {
         this.acc -= H;
@@ -430,7 +549,8 @@ export class Game {
       }
       updateSinking(this.balls, dt);
       this.rollT += dt;
-      if (this.rollT > 25) {                        // safety net: a shot can never hang the game
+      if (this.rollT > 25) {
+        // safety net: a shot can never hang the game
         for (const b of this.balls) b.vx = b.vy = b.wx = b.wy = b.sz = 0;
       }
       if (atRest(this.balls)) this.resolve();
@@ -443,23 +563,28 @@ export class Game {
   }
 
   private updateCpu(dt: number) {
-    if (!this.cpuTurn || (this.phase !== 'aim' && this.phase !== 'place')) {
+    if (!this.cpuTurn || (this.phase !== "aim" && this.phase !== "place")) {
       this.cpuTimer = 0;
       this.cpuPlanned = false;
       return;
     }
     this.cpuTimer += dt;
-    if (this.phase === 'place') {
+    if (this.phase === "place") {
       if (this.cpuTimer < 0.55) return;
       const cue = this.balls[0];
       let placed = false;
       for (let x = HEAD_X; x <= TB.r - 2 * R && !placed; x += 35) {
         for (let y = TB.t + 2 * R; y <= TB.b - 2 * R; y += 35) {
-          if (this.free(x, y, 0)) { cue.x = x; cue.y = y; placed = true; break; }
+          if (this.free(x, y, 0)) {
+            cue.x = x;
+            cue.y = y;
+            placed = true;
+            break;
+          }
         }
       }
-      this.phase = 'aim';
-      this.note = '';
+      this.phase = "aim";
+      this.note = "";
       this.cpuTimer = 0;
       this.cpuPlanned = false;
       this.announce();
@@ -475,7 +600,10 @@ export class Game {
 
   private planCpuShot() {
     const cue = this.balls[0];
-    const targets = this.balls.filter((ball) => ball.id !== 0 && ball.state === ACTIVE && this.legalFirst(ball.id));
+    const targets = this.balls.filter(
+      (ball) =>
+        ball.id !== 0 && ball.state === ACTIVE && this.legalFirst(ball.id),
+    );
     if (!targets.length) return;
     if (this.isBreak) {
       const apex = this.balls[1];
@@ -489,18 +617,40 @@ export class Game {
     let power = 0.45;
     for (const target of targets) {
       for (const pocket of POCKETS) {
-        const px = pocket.x - target.x, py = pocket.y - target.y, pd = Math.hypot(px, py);
+        const px = pocket.x - target.x,
+          py = pocket.y - target.y,
+          pd = Math.hypot(px, py);
         if (pd < R) continue;
-        const nx = px / pd, ny = py / pd;
-        const gx = target.x - nx * R * 2, gy = target.y - ny * R * 2;
-        if (gx < TB.l + R || gx > TB.r - R || gy < TB.t + R || gy > TB.b - R) continue;
-        const dx = gx - cue.x, dy = gy - cue.y, distance = Math.hypot(dx, dy);
+        const nx = px / pd,
+          ny = py / pd;
+        const gx = target.x - nx * R * 2,
+          gy = target.y - ny * R * 2;
+        if (gx < TB.l + R || gx > TB.r - R || gy < TB.t + R || gy > TB.b - R)
+          continue;
+        const dx = gx - cue.x,
+          dy = gy - cue.y,
+          distance = Math.hypot(dx, dy);
         if (distance < 1) continue;
-        const ux = dx / distance, uy = dy / distance, cut = ux * nx + uy * ny;
+        const ux = dx / distance,
+          uy = dy / distance,
+          cut = ux * nx + uy * ny;
         if (cut < 0.18) continue;
         const cueHit = rayBalls(this.balls, cue.x, cue.y, ux, uy, 0, -1);
-        if (cueHit.ball && cueHit.ball.id !== target.id && cueHit.t < distance + R) continue;
-        const pathHit = rayBalls(this.balls, target.x, target.y, nx, ny, target.id, 0);
+        if (
+          cueHit.ball &&
+          cueHit.ball.id !== target.id &&
+          cueHit.t < distance + R
+        )
+          continue;
+        const pathHit = rayBalls(
+          this.balls,
+          target.x,
+          target.y,
+          nx,
+          ny,
+          target.id,
+          0,
+        );
         if (pathHit.ball && pathHit.t < pd - R) continue;
         const score = cut * 2 - distance / 900 - pd / 1250;
         if (score > best) {
@@ -511,24 +661,39 @@ export class Game {
       }
     }
     if (best === -Infinity) {
-      const direct = targets.find((target) => {
-        const dx = target.x - cue.x, dy = target.y - cue.y, d = Math.hypot(dx, dy);
-        return rayBalls(this.balls, cue.x, cue.y, dx / d, dy / d, 0, -1).ball?.id === target.id;
-      }) ?? targets[0];
+      const direct =
+        targets.find((target) => {
+          const dx = target.x - cue.x,
+            dy = target.y - cue.y,
+            d = Math.hypot(dx, dy);
+          return (
+            rayBalls(this.balls, cue.x, cue.y, dx / d, dy / d, 0, -1).ball
+              ?.id === target.id
+          );
+        }) ?? targets[0];
       angle = Math.atan2(direct.y - cue.y, direct.x - cue.x);
     }
-    const error = this.options.difficulty === 'expert' ? 0.004 : this.options.difficulty === 'pro' ? 0.012 : 0.026;
+    const error =
+      this.options.difficulty === "expert"
+        ? 0.004
+        : this.options.difficulty === "pro"
+          ? 0.012
+          : 0.026;
     this.aim = angle + (Math.random() * 2 - 1) * error;
     this.power = power;
     this.spinX = this.spinY = 0;
   }
 
   private drawGuide(g: CanvasRenderingContext2D) {
-    const c = this.balls[0], dx = Math.cos(this.aim), dy = Math.sin(this.aim);
+    const c = this.balls[0],
+      dx = Math.cos(this.aim),
+      dy = Math.sin(this.aim);
     const h = castAim(this.balls, dx, dy);
-    const gx = c.x + dx * h.t, gy = c.y + dy * h.t;       // ghost ball at first contact
-    const col = !h.ball || this.legalFirst(h.ball.id) ? '255,255,255' : '255,96,84';
-    g.lineCap = 'round';
+    const gx = c.x + dx * h.t,
+      gy = c.y + dy * h.t; // ghost ball at first contact
+    const col =
+      !h.ball || this.legalFirst(h.ball.id) ? "255,255,255" : "255,96,84";
+    g.lineCap = "round";
     if (h.t > R + 4) {
       const lg = g.createLinearGradient(c.x, c.y, gx, gy);
       lg.addColorStop(0, `rgba(${col},0.12)`);
@@ -550,9 +715,14 @@ export class Game {
     g.lineWidth = 1.6;
     if (h.ball) {
       // Object ball leaves along the line of centres; the cue ball along the tangent.
-      const nx = (h.ball.x - gx) / (2 * R), ny = (h.ball.y - gy) / (2 * R), full = dx * nx + dy * ny;
+      const nx = (h.ball.x - gx) / (2 * R),
+        ny = (h.ball.y - gy) / (2 * R),
+        full = dx * nx + dy * ny;
       // ...but only as far as it can roll before meeting another ball.
-      const l1 = Math.min(R + 28 + 95 * full, rayBalls(this.balls, h.ball.x, h.ball.y, nx, ny, 0, h.ball.id).t);
+      const l1 = Math.min(
+        R + 28 + 95 * full,
+        rayBalls(this.balls, h.ball.x, h.ball.y, nx, ny, 0, h.ball.id).t,
+      );
       if (l1 > R + 5) {
         g.strokeStyle = `rgba(${col},0.65)`;
         g.beginPath();
@@ -560,10 +730,12 @@ export class Game {
         g.lineTo(h.ball.x + nx * l1, h.ball.y + ny * l1);
         g.stroke();
       }
-      let tx = dx - full * nx, ty = dy - full * ny;
+      let tx = dx - full * nx,
+        ty = dy - full * ny;
       const tl = Math.hypot(tx, ty);
       if (tl > 0.03) {
-        tx /= tl; ty /= tl;
+        tx /= tl;
+        ty /= tl;
         const l2 = 14 + 70 * tl;
         g.strokeStyle = `rgba(${col},0.35)`;
         g.beginPath();
@@ -572,7 +744,9 @@ export class Game {
         g.stroke();
       }
     } else if (!h.pocket) {
-      const d = dx * h.nx + dy * h.ny, rx = dx - 2 * d * h.nx, ry = dy - 2 * d * h.ny;
+      const d = dx * h.nx + dy * h.ny,
+        rx = dx - 2 * d * h.nx,
+        ry = dy - 2 * d * h.ny;
       g.strokeStyle = `rgba(${col},0.3)`;
       g.beginPath();
       g.moveTo(gx + rx * (R + 2), gy + ry * (R + 2));
@@ -582,7 +756,9 @@ export class Game {
   }
 
   private draw() {
-    const g = this.g, cv = this.canvas, s = this.s;
+    const g = this.g,
+      cv = this.canvas,
+      s = this.s;
     if (!this.table.width || !this.table.height) return;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, cv.width, cv.height);
@@ -590,16 +766,25 @@ export class Game {
     g.setTransform(s, 0, 0, s, this.offX, this.offY);
 
     for (const b of this.balls) {
-      if (b.state === ACTIVE) g.drawImage(this.shadow, b.x - 1.25 * R + 3, b.y - 1.25 * R + 4.5, 2.5 * R, 2.5 * R);
+      if (b.state === ACTIVE)
+        g.drawImage(
+          this.shadow,
+          b.x - 1.25 * R + 3,
+          b.y - 1.25 * R + 4.5,
+          2.5 * R,
+          2.5 * R,
+        );
     }
-    if (this.phase === 'aim') this.drawGuide(g);
+    if (this.phase === "aim") this.drawGuide(g);
 
     const pxR = R * s;
     for (const b of this.balls) {
       if (b.state !== ACTIVE && b.state !== SINKING) continue;
-      const sp = ballSprite(b, pxR), d = sp.width / s;
+      const sp = ballSprite(b, pxR),
+        d = sp.width / s;
       if (b.state === SINKING) {
-        const k = b.sink, q = d * (1 - 0.4 * k);          // shrink and darken into the pocket
+        const k = b.sink,
+          q = d * (1 - 0.4 * k); // shrink and darken into the pocket
         g.globalAlpha = 1 - k * k;
         g.drawImage(sp, b.x - q / 2, b.y - q / 2, q, q);
         g.fillStyle = `rgba(0,0,0,${(0.75 * k).toFixed(3)})`;
@@ -621,8 +806,10 @@ export class Game {
     }
 
     const c = this.balls[0];
-    if (this.phase === 'place') {
-      g.strokeStyle = this.placeOk ? 'rgba(120,255,160,0.9)' : 'rgba(255,90,80,0.95)';
+    if (this.phase === "place") {
+      g.strokeStyle = this.placeOk
+        ? "rgba(120,255,160,0.9)"
+        : "rgba(255,90,80,0.95)";
       g.lineWidth = 1.6;
       g.setLineDash([4, 4]);
       g.lineDashOffset = -this.time * 14;
@@ -632,11 +819,13 @@ export class Game {
       g.setLineDash([]);
     }
 
-    const pull = 6 + this.power * 70;                     // stick draws back with power
-    if (this.phase === 'aim') drawCue(g, c.x, c.y, this.aim, pull + Math.sin(this.time * 2.4) * 1.5, 1);
-    else if (this.phase === 'strike') {
+    const pull = 6 + this.power * 70; // stick draws back with power
+    if (this.phase === "aim")
+      drawCue(g, c.x, c.y, this.aim, pull + Math.sin(this.time * 2.4) * 1.5, 1);
+    else if (this.phase === "strike") {
       const t = Math.min(1, this.strikeT / STRIKE);
       drawCue(g, c.x, c.y, this.aim, pull * (1 - t * t), 1);
-    } else if (this.cueFade > 0) drawCue(g, this.cueX, this.cueY, this.aim, 0, this.cueFade);
+    } else if (this.cueFade > 0)
+      drawCue(g, this.cueX, this.cueY, this.aim, 0, this.cueFade);
   }
 }
