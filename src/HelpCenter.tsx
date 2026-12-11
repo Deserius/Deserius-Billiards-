@@ -348,7 +348,7 @@ const PANELS: Record<HelpSection, ReactNode> = {
         </p>
       </Block>
 
-      <Block title="Your first break, in four steps">
+      <Block title="Your first break, in five steps">
         <Steps
           steps={[
             [

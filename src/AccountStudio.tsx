@@ -10,9 +10,12 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Crown,
   ImagePlus,
   Shuffle,
+  Store,
   Trash2,
+  Trophy,
   Upload,
   X,
 } from "lucide-react";
@@ -199,6 +202,29 @@ export default function AccountStudio({
               <ImagePlus size={14} /> Photos are cropped square and stored on this
               device only.
             </p>
+            <ul className="studio-perks">
+              <li>
+                <Store size={14} />
+                <span>
+                  <strong>Pro shop</strong> — cues and tables bought with play chips
+                  change the stroke and the cloth.
+                </span>
+              </li>
+              <li>
+                <Trophy size={14} />
+                <span>
+                  <strong>Trophy room</strong> — twenty-four honours for match wins,
+                  streaks, pots and finals.
+                </span>
+              </li>
+              <li>
+                <Crown size={14} />
+                <span>
+                  <strong>Club rankings</strong> — your card sits in the ladder beside
+                  the house regulars.
+                </span>
+              </li>
+            </ul>
           </section>
 
           <section className="studio-form">
