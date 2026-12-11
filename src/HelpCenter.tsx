@@ -10,7 +10,15 @@ import {
   Gem,
   Crosshair,
   Music4,
+  CircleDot,
+  Flame,
   Sparkles,
+  Store,
+  Table2,
+  Target,
+  CreditCard,
+  Medal,
+  UserRound,
   Trophy,
   UsersRound,
   X,
@@ -72,6 +80,9 @@ export type HelpSection =
   | "modes"
   | "tournaments"
   | "leagues"
+  | "account"
+  | "shop"
+  | "trophies"
   | "sound"
   | "devices"
   | "about";
@@ -158,6 +169,42 @@ const SECTIONS: {
     keywords:
       "league rating points rank bronze silver gold platinum diamond promotion relegation chips balance daily bonus profile local storage save reset",
     },
+  {
+    id: "account",
+    label: "Your club card",
+    short: "Card",
+    icon: <CreditCard size={16} />,
+    kicker: "MEMBERSHIP",
+    title: "The name on the door.",
+    intro:
+      "Your name, your badge, your photograph — how the club knows you, and where it is kept.",
+    keywords:
+      "account profile club card name badge avatar photo upload picture edit identity local storage erase reset member motto save",
+  },
+  {
+    id: "shop",
+    label: "The pro shop",
+    short: "Shop",
+    icon: <Store size={16} />,
+    kicker: "EQUIPMENT",
+    title: "Cues and tables that change the game.",
+    intro:
+      "What power, touch and sight actually do to a stroke, what cloth speed and pocket cut do to a table, and how to buy and equip them.",
+    keywords:
+      "shop buy purchase cue stick table cloth pockets power touch sight spin gear equipment equip chips price balance upgrade midnight velvet diamond",
+  },
+  {
+    id: "trophies",
+    label: "Rankings & trophies",
+    short: "Trophies",
+    icon: <Medal size={16} />,
+    kicker: "THE CABINET",
+    title: "How the club keeps score.",
+    intro:
+      "League points, the club ladder, and every trophy in the cabinet with the exact work it takes to win one.",
+    keywords:
+      "leaderboard rankings ladder trophies trophy cabinet medals points rank position club members earned locked aim achievements",
+  },
   {
     id: "sound",
     label: "Sound & settings",
@@ -289,13 +336,15 @@ const PANELS: Record<HelpSection, ReactNode> = {
       <Block title="What this is">
         <p>
           Deserius Billiards is a complete eight-ball pool club that runs entirely
-          in your browser. There is one table, one rulebook and one profile — and
-          three ways to spend an evening at it: against the house CPU, against a
-          friend on the same device, or through a staged tournament bracket.
+          in your browser: one table, one rulebook and one player. Three ways to
+          spend an evening at it — against the house CPU, against a friend on the
+          same device, or through a staged tournament bracket — plus a pro shop,
+          a club ladder and a trophy cabinet that remember everything you do.
         </p>
         <p>
           Nothing is downloaded to play, nothing is charged, and your progress is
-          stored on this device only. You can be mid-break in under twenty seconds.
+          stored on this device only. A door card opens the club, a queue of short
+          chapters explains the room, and you can be mid-break inside a minute.
         </p>
       </Block>
 
@@ -303,12 +352,16 @@ const PANELS: Record<HelpSection, ReactNode> = {
         <Steps
           steps={[
             [
-              "Let the club open",
-              "The splash screen loads the lounge artwork, then takes you to The Lounge. The first tap or click also unlocks audio so the table can be heard.",
+              "Open the door",
+              "The splash holds for at least seven seconds while the room is prepared: a cobalt eight ball turns above a progress bar, then ENTER THE POOL HALL appears. Nothing is loaded behind your back — the button is the only way in, and it also arms the audio.",
+            ],
+            [
+              "Make your club card",
+              "On the first visit the club asks for a name and a badge (or a photograph). This card is your identity everywhere: the scoreboard, the ladder, the shop and the cabinet.",
             ],
             [
               "Read the room",
-              "The Lounge is your front page: play a match, browse tournaments, or check which league you are in. The top bar always shows your play-chip balance.",
+              "The Lounge is your front page: play a match, browse tournaments, check your league, open the pro shop or look in on the trophy room. The top bar always shows your play-chip balance.",
             ],
             [
               "Set up a match",
@@ -345,8 +398,9 @@ const PANELS: Record<HelpSection, ReactNode> = {
             and stored locally.
           </Feature>
           <Feature icon={<Music4 size={15} />} title="Sound">
-            A sampled pool-hall soundtrack. Toggle it from the top bar or the
-            match room; the setting is remembered.
+            Modelled pool audio — a phenolic ball's click, the cushion's thud, the
+            pocket's rattle. Toggle it from the top bar or the match room; the
+            setting is remembered.
           </Feature>
         </div>
       </Block>
@@ -686,10 +740,192 @@ const PANELS: Record<HelpSection, ReactNode> = {
 
       <Block title="Where your profile lives">
         <p>
-          Everything — balance, rating, wins, titles, tournament progress, sound
-          preference — is stored in this browser's local storage under a single
-          key. There is no account and no server. Clearing site data, using a
-          private window, or switching browsers starts a fresh profile.
+          Everything — your club card, balance, rating, record, gear, trophies,
+          tournament progress and sound preference — is stored in this browser's
+          local storage under one versioned key. It is a local account: no server,
+          no password, no sync between devices. Clearing site data, using a private
+          window, or switching browsers starts a fresh player. The storage layer is
+          already shaped for hosted accounts, so migrations are handled when they
+          arrive.
+        </p>
+      </Block>
+    </>
+  ),
+
+  account: (
+    <>
+      <Block title="What your club card holds">
+        <p>
+          A local account is a name, a badge (or a photograph) and an optional
+          motto. The card is the only identity the club needs: it travels into
+          the match room, the rankings and the shop, so the scoreboard says your
+          name rather than &ldquo;You&rdquo;.
+        </p>
+        <Feature icon={<UserRound size={15} />} title="Ninety-six badges">
+          Twenty-four engraved marks struck in four metal colourways. Pick one,
+          shuffle for a suggestion, or upload a photograph instead — the upload is
+          cropped square and re-encoded at 320&nbsp;px before it is stored.
+        </Feature>
+      </Block>
+      <Block title="Creating and editing">
+        <Steps
+          steps={[
+            [
+              "First run",
+              "After the door card opens, the club asks for a card. Type a name of two to eighteen characters, choose a badge or upload a photo, then press OPEN MY CLUB CARD.",
+            ],
+            [
+              "Any time after",
+              "Press your avatar in the top bar, or your name at the foot of the sidebar rail, then EDIT CLUB CARD. Only the card changes — chips, record, gear and trophies are untouched.",
+            ],
+            [
+              "Starting over",
+              "On the card page, RESET PROFILE clears the player, gear, trophies and record from this device after a confirmation. It cannot be undone.",
+            ],
+          ]}
+        />
+      </Block>
+      <Block title="Where it lives">
+        <p>
+          On this device, in the browser&rsquo;s local storage, under one versioned
+          key. Private windows and cleared site data start a new player. Accounts,
+          cloud saves and cross-device play are what the service layer is built
+          for — the card you make now is already the shape a hosted account uses.
+        </p>
+        <p className="help-note">
+          There is no password and no server call. Nothing about your profile
+          leaves the browser.
+        </p>
+      </Block>
+    </>
+  ),
+
+  shop: (
+    <>
+      <Block title="Two kinds of equipment">
+        <p>
+          Cues are carried by the player; tables are booked for the room. Both are
+          permanent once bought, both are equipped immediately, and both change
+          the table under your hands — not just its photograph.
+        </p>
+        <div className="help-feature-grid">
+          <Feature icon={<Crosshair size={15} />} title="POWER">
+            Top speed on a full stroke. The house cue is 100; the Sovereign Gold is
+            122. It decides how much the cue ball will still have left after a long
+            run down the cloth.
+          </Feature>
+          <Feature icon={<Sparkles size={15} />} title="TOUCH">
+            Spin authority and squirt control. Follow, draw and english all bite
+            harder, while side spin deflects the cue ball less off the line.
+          </Feature>
+          <Feature icon={<Target size={15} />} title="SIGHT">
+            The aiming guide reaches further and holds its truth on cut shots, so
+            you can judge the object ball path before you commit.
+          </Feature>
+          <Feature icon={<Table2 size={15} />} title="CLOTH">
+            Rolling resistance. A slow cloth (90) holds position and rewards touch;
+            a fast one (110) runs long and punishes a heavy hand.
+          </Feature>
+          <Feature icon={<CircleDot size={15} />} title="POCKETS">
+            The cut of the pocket mouth. Tournaments are cut tight; the Diamond
+            Stage is generous by +2.0 units.
+          </Feature>
+          <Feature icon={<Coins size={15} />} title="PRICE">
+            Chips, never cash. Better numbers cost more; nothing is ever locked
+            behind a timer or a purchase.
+          </Feature>
+        </div>
+      </Block>
+      <Block title="Buying and equipping">
+        <Steps
+          steps={[
+            [
+              "Open the shop",
+              "The Pro Shop sits in the sidebar, in the drawer's club section, and on the lounge strip under your table.",
+            ],
+            [
+              "Choose a counter",
+              "CUES or TABLES. Every card shows its tier, price, tagline and live stat bars; the card you are holding says IN HAND or BOOKED.",
+            ],
+            [
+              "Buy",
+              "Press BUY and the chips leave your balance at once. The item is added to your case and equipped in the same breath.",
+            ],
+            [
+              "Swap later",
+              "Owned items stay in the shop with an EQUIP button. You can hold several cues and several tables and change before any match.",
+            ],
+          ]}
+        />
+        <p className="help-note">
+          The house cue and the house table are free and always owned. The CPU
+          always plays a house cue, so bought gear never buys a win.
+        </p>
+      </Block>
+      <Block title="What you will see">
+        <p>
+          The cue&rsquo;s wood, wrap and rings are drawn on the table exactly as the
+          card shows them. The cloth, cushion rubber, rail timber and neon trim of
+          the table you book are the cloth, cushion, rail and trim of the cloth you
+          play on.
+        </p>
+      </Block>
+    </>
+  ),
+
+  trophies: (
+    <>
+      <Block title="The ladder">
+        <p>
+          Every member holds league points. A win is +35, a loss is &minus;10, and
+          the four leagues — Bronze, Silver, Gold, Diamond — are thresholds on
+          that number. Club Rankings sorts the whole house by points, then by wins,
+          and pins your own row to the list with a gold edge.
+        </p>
+        <p>
+          The board is split into WHOLE CLUB and your own division. The top three
+          stand on the podium above the ladder; everyone else reads down the table.
+        </p>
+        <p className="help-note">
+          The club&rsquo;s other members are house records for now. Real players
+          join this same board when online accounts arrive — the board is fetched
+          through a provider, not computed in the page.
+        </p>
+      </Block>
+      <Block title="The trophy cabinet">
+        <p>
+          Twenty-four cases, four tiers — bronze, silver, gold and platinum. Every
+          trophy is derived from your record, so a locked case can show exactly
+          what is still owed: wins, balls potted, streaks, finals, titles, league
+          points, chips earned and gear collected.
+        </p>
+        <div className="help-feature-grid">
+          <Feature icon={<Trophy size={15} />} title="Tournament titles">
+            Win The Violet Open, Midnight Masters or the Diamond Circuit. Hold all
+            three and the Grand Slam is yours.
+          </Feature>
+          <Feature icon={<Flame size={15} />} title="Streaks">
+            Three, six and ten wins in a row, tracked from your best run.
+          </Feature>
+          <Feature icon={<Gem size={15} />} title="League standing">
+            Silver at 350 points, Gold at 750, Diamond at 1,400.
+          </Feature>
+          <Feature icon={<Coins size={15} />} title="Earnings">
+            10,000 and 100,000 chips earned across matches and tournaments.
+          </Feature>
+        </div>
+        <p>
+          New trophies are awarded the moment a match settles, a title lands, a
+          purchase completes or the club opens — a toast names each one as it
+          arrives, and the cabinet records the date.
+        </p>
+      </Block>
+      <Block title="Reading the cabinet">
+        <p>
+          Filter by tier or by EARNED. The strip at the top names the case closest
+          to opening and shows its exact count, and each card carries a progress
+          bar with the requirement underneath. The medallion is struck in the
+          metal of its tier; a closed case keeps its lock.
         </p>
       </Block>
     </>

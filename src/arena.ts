@@ -1,3 +1,5 @@
+import { CUES, DEFAULT_CUE_ID, DEFAULT_TABLE_ID, TABLES } from "./shop";
+
 export type Difficulty = "rookie" | "pro" | "expert";
 export type MatchMode = "cpu" | "local" | "tournament";
 export type TournamentId = "violet" | "midnight" | "diamond";
@@ -81,6 +83,51 @@ export interface ActiveTournament {
   otherWinner: string;
 }
 
+/**
+ * A player's identity. Today it is created and stored on this device; when
+ * accounts arrive the same shape is minted server-side and hydrated by the
+ * profile repository, so nothing above the repository layer changes.
+ */
+export interface Account {
+  id: string;
+  name: string;
+  avatarId: string;
+  /** A square, downscaled data URL when the player uploaded a photograph. */
+  photo: string | null;
+  createdAt: number;
+  motto: string;
+}
+
+export interface ProfileStats {
+  matches: number;
+  tournamentsEntered: number;
+  finals: number;
+  ballsPotted: number;
+  bestStreak: number;
+  streak: number;
+  chipsEarned: number;
+  /** Titles won, per event id. */
+  eventWins: Record<string, number>;
+}
+
+export interface TrophyAward {
+  id: string;
+  at: number;
+}
+
+export interface RecentMatch {
+  at: number;
+  won: boolean;
+  opponent: string;
+  mode: MatchMode;
+  stake: number;
+}
+
+export interface Inventory {
+  cues: string[];
+  tables: string[];
+}
+
 export interface Profile {
   balance: number;
   rating: number;
@@ -90,7 +137,33 @@ export interface Profile {
   lastBonus: number;
   pendingStake: number;
   tournament: ActiveTournament | null;
+  account: Account;
+  inventory: Inventory;
+  equipped: { cue: string; table: string };
+  trophies: TrophyAward[];
+  stats: ProfileStats;
+  recent: RecentMatch[];
 }
+
+export const EMPTY_ACCOUNT: Account = {
+  id: "",
+  name: "",
+  avatarId: "",
+  photo: null,
+  createdAt: 0,
+  motto: "",
+};
+
+export const EMPTY_STATS: ProfileStats = {
+  matches: 0,
+  tournamentsEntered: 0,
+  finals: 0,
+  ballsPotted: 0,
+  bestStreak: 0,
+  streak: 0,
+  chipsEarned: 0,
+  eventWins: {},
+};
 
 export const INITIAL_PROFILE: Profile = {
   balance: 5000,
@@ -101,7 +174,18 @@ export const INITIAL_PROFILE: Profile = {
   lastBonus: 0,
   pendingStake: 0,
   tournament: null,
+  account: { ...EMPTY_ACCOUNT },
+  inventory: { cues: [DEFAULT_CUE_ID], tables: [DEFAULT_TABLE_ID] },
+  equipped: { cue: DEFAULT_CUE_ID, table: DEFAULT_TABLE_ID },
+  trophies: [],
+  stats: { ...EMPTY_STATS },
+  recent: [],
 };
+
+/** A profile without a name has not been created yet. */
+export function hasAccount(profile: Profile) {
+  return profile.account.name.trim().length > 0;
+}
 
 export const LEAGUES = [
   { name: "Bronze", min: 0, color: "#db9d79" },
@@ -110,53 +194,134 @@ export const LEAGUES = [
   { name: "Diamond", min: 1400, color: "#94e3f8" },
 ];
 
-const STORAGE_KEY = "deserius-billiards-profile-v1";
+const LEGACY_STORAGE_KEY = "deserius-billiards-profile-v1";
+export const PROFILE_STORAGE_KEY = "deserius-billiards-profile-v2";
 
-export function saveProfile(profile: Profile) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
-  } catch {
-    /* Play remains available without storage. */
-  }
-}
+const num = (value: unknown, fallback: number, max = Number.MAX_SAFE_INTEGER) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.min(Math.floor(value), max)
+    : fallback;
 
-export function loadProfile(): Profile {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return { ...INITIAL_PROFILE };
-    const data = JSON.parse(saved) as Partial<Profile>;
-    const number = (value: unknown, fallback: number) =>
-      typeof value === "number" && Number.isFinite(value) && value >= 0
-        ? Math.floor(value)
-        : fallback;
-    const tournament =
-      data.tournament &&
-      TOURNAMENTS.some((item) => item.id === data.tournament?.id) &&
-      (data.tournament.round === "semifinal" ||
-        data.tournament.round === "final") &&
-      typeof data.tournament.firstOpponent === "string" &&
-      typeof data.tournament.otherOpponent === "string" &&
-      typeof data.tournament.otherWinner === "string"
-        ? data.tournament
-        : null;
-    const pendingStake = number(data.pendingStake, 0);
-    const result: Profile = {
-      balance: number(data.balance, INITIAL_PROFILE.balance) + pendingStake,
-      rating: number(data.rating, INITIAL_PROFILE.rating),
-      wins: number(data.wins, 0),
-      losses: number(data.losses, 0),
-      titles: number(data.titles, 0),
-      lastBonus: number(data.lastBonus, 0),
-      pendingStake: 0,
-      tournament,
-    };
+const str = (value: unknown, fallback = "", max = 64) =>
+  typeof value === "string" ? value.slice(0, max) : fallback;
+
+const cueIds = new Set(CUES.map((item) => item.id));
+const tableIds = new Set(TABLES.map((item) => item.id));
+
+/**
+ * Turns anything that came out of storage (including profiles written by older
+ * builds) into a complete, valid profile. Unknown equipment falls back to the
+ * house cue and house table rather than breaking a match.
+ */
+export function sanitizeProfile(raw: unknown): Profile {
+  const data = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+
+  const accountRaw = (data.account ?? {}) as Record<string, unknown>;
+  const account: Account = {
+    id: str(accountRaw.id, "", 40),
+    name: str(accountRaw.name, "", 24).trim(),
+    avatarId: str(accountRaw.avatarId, "", 24),
+    photo:
+      typeof accountRaw.photo === "string" && accountRaw.photo.startsWith("data:image")
+        ? accountRaw.photo
+        : null,
+    createdAt: num(accountRaw.createdAt, 0),
+    motto: str(accountRaw.motto, "", 48),
+  };
+
+  const inventoryRaw = (data.inventory ?? {}) as Record<string, unknown>;
+  const ownedCues = Array.isArray(inventoryRaw.cues)
+    ? [...new Set(inventoryRaw.cues.filter((id): id is string => typeof id === "string" && cueIds.has(id)))]
+    : [];
+  const ownedTables = Array.isArray(inventoryRaw.tables)
+    ? [...new Set(inventoryRaw.tables.filter((id): id is string => typeof id === "string" && tableIds.has(id)))]
+    : [];
+  if (!ownedCues.includes(DEFAULT_CUE_ID)) ownedCues.unshift(DEFAULT_CUE_ID);
+  if (!ownedTables.includes(DEFAULT_TABLE_ID)) ownedTables.unshift(DEFAULT_TABLE_ID);
+
+  const equippedRaw = (data.equipped ?? {}) as Record<string, unknown>;
+  const equippedCue = str(equippedRaw.cue, DEFAULT_CUE_ID, 40);
+  const equippedTable = str(equippedRaw.table, DEFAULT_TABLE_ID, 40);
+
+  const trophyRaw = Array.isArray(data.trophies) ? data.trophies : [];
+  const trophies: TrophyAward[] = trophyRaw
+    .filter(
+      (item): item is { id: string; at: number } =>
+        !!item &&
+        typeof item === "object" &&
+        typeof (item as TrophyAward).id === "string",
+    )
+    .map((item) => ({ id: item.id, at: num(item.at, Date.now()) }));
+
+  const statsRaw = (data.stats ?? {}) as Record<string, unknown>;
+  const eventWinsRaw = (statsRaw.eventWins ?? {}) as Record<string, unknown>;
+  const eventWins: Record<string, number> = {};
+  for (const [key, value] of Object.entries(eventWinsRaw))
+    eventWins[key] = num(value, 0, 9999);
+
+  const recentRaw = Array.isArray(data.recent) ? data.recent : [];
+  const recent: RecentMatch[] = recentRaw
+    .filter((item): item is RecentMatch => !!item && typeof item === "object")
+    .slice(0, 12)
+    .map((item) => ({
+      at: num(item.at, 0),
+      won: Boolean(item.won),
+      opponent: str(item.opponent, "Opponent", 24),
+      mode: (["cpu", "local", "tournament"].includes(item.mode)
+        ? item.mode
+        : "cpu") as MatchMode,
+      stake: num(item.stake, 0),
+    }));
+
+  const tournament = parseTournament(data.tournament);
+  const pendingStake = num(data.pendingStake, 0);
+
+  return {
+    balance: num(data.balance, INITIAL_PROFILE.balance) + pendingStake,
+    rating: num(data.rating, INITIAL_PROFILE.rating),
+    wins: num(data.wins, 0),
+    losses: num(data.losses, 0),
+    titles: num(data.titles, 0),
+    lastBonus: num(data.lastBonus, 0),
     // A reloaded one-off match is cancelled and its unsettled stake is returned.
-    if (pendingStake) saveProfile(result);
-    return result;
-  } catch {
-    return { ...INITIAL_PROFILE };
-  }
+    pendingStake: 0,
+    tournament,
+    account,
+    inventory: { cues: ownedCues, tables: ownedTables },
+    equipped: {
+      cue: ownedCues.includes(equippedCue) ? equippedCue : DEFAULT_CUE_ID,
+      table: ownedTables.includes(equippedTable) ? equippedTable : DEFAULT_TABLE_ID,
+    },
+    trophies,
+    stats: {
+      matches: num(statsRaw.matches, 0),
+      tournamentsEntered: num(statsRaw.tournamentsEntered, 0),
+      finals: num(statsRaw.finals, 0),
+      ballsPotted: num(statsRaw.ballsPotted, 0),
+      bestStreak: num(statsRaw.bestStreak, 0),
+      streak: num(statsRaw.streak, 0),
+      chipsEarned: num(statsRaw.chipsEarned, 0),
+      eventWins,
+    },
+    recent,
+  };
 }
+
+function parseTournament(raw: unknown): ActiveTournament | null {
+  const data = raw as ActiveTournament | null | undefined;
+  if (
+    data &&
+    TOURNAMENTS.some((item) => item.id === data.id) &&
+    (data.round === "semifinal" || data.round === "final") &&
+    typeof data.firstOpponent === "string" &&
+    typeof data.otherOpponent === "string" &&
+    typeof data.otherWinner === "string"
+  )
+    return data;
+  return null;
+}
+
+export { LEGACY_STORAGE_KEY };
 
 export function getLeague(rating: number) {
   let index = 0;
@@ -192,17 +357,41 @@ export function formatChips(amount: number) {
   return amount.toLocaleString("en-US");
 }
 
+export interface MatchExtras {
+  ballsPotted?: number;
+  opponent?: string;
+}
+
 export function settleProfile(
   current: Profile,
   match: MatchConfig,
   won: boolean,
   forfeited = false,
+  extras: MatchExtras = {},
 ): { profile: Profile; result: MatchResult } {
+  const streak = won ? current.stats.streak + 1 : 0;
   const next: Profile = {
     ...current,
     wins: current.wins + (won ? 1 : 0),
     losses: current.losses + (won ? 0 : 1),
     pendingStake: 0,
+    stats: {
+      ...current.stats,
+      matches: current.stats.matches + 1,
+      ballsPotted: current.stats.ballsPotted + Math.max(0, extras.ballsPotted ?? 0),
+      streak,
+      bestStreak: Math.max(current.stats.bestStreak, streak),
+    },
+    recent: [
+      {
+        at: Date.now(),
+        won,
+        opponent: extras.opponent ?? match.opponent,
+        mode: match.mode,
+        stake: match.stake,
+      },
+      ...current.recent,
+    ].slice(0, 12),
   };
   next.rating = Math.max(0, current.rating + (won ? 35 : -10));
   let payout = 0;
@@ -218,6 +407,7 @@ export function settleProfile(
   if (match.mode === "tournament" && active && event) {
     if (match.tournamentRound === "semifinal" && won) {
       next.tournament = { ...active, round: "final" };
+      next.stats = { ...next.stats, finals: next.stats.finals + 1 };
       nextRound = true;
       title = "You made the final.";
       description = `${active.otherWinner} is waiting at the next table.`;
@@ -226,6 +416,13 @@ export function settleProfile(
         payout = won ? event.champion : event.runnerUp;
       if (won && match.tournamentRound === "final") {
         next.titles++;
+        next.stats = {
+          ...next.stats,
+          eventWins: {
+            ...next.stats.eventWins,
+            [active.id]: (next.stats.eventWins[active.id] ?? 0) + 1,
+          },
+        };
         title = "You are the champion.";
         description = `${event.name} title is yours.`;
       } else if (match.tournamentRound === "final") {
@@ -239,6 +436,8 @@ export function settleProfile(
     }
   } else if (match.mode !== "tournament" && won) payout = match.stake * 2;
   next.balance += payout;
+  if (payout > 0)
+    next.stats = { ...next.stats, chipsEarned: next.stats.chipsEarned + payout };
   return {
     profile: next,
     result: {

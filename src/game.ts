@@ -22,6 +22,8 @@ import type { Ball, Hit } from "./physics";
 import type { Difficulty } from "./arena";
 import { ballSprite } from "./ballRender";
 import { drawCue, renderTable, shadowSprite } from "./tableRender";
+import { CUES, TABLES } from "./shop";
+import type { CueSpec, TableSpec } from "./shop";
 import { sfx } from "./audio";
 
 export type Phase = "aim" | "strike" | "roll" | "place" | "over";
@@ -45,6 +47,10 @@ export interface GameOptions {
   cpu?: boolean;
   difficulty?: Difficulty;
   names?: [string, string];
+  /** The cue the human player brought to the table. */
+  cue?: CueSpec;
+  /** The table they booked for the night. */
+  table?: TableSpec;
 }
 
 const H = 1 / 480; // physics sub-step
@@ -59,6 +65,8 @@ export class Game {
   private g: CanvasRenderingContext2D;
   private onHud: (h: Hud) => void;
   private options: GameOptions;
+  private cueSpec: CueSpec = CUES[0];
+  private tableSpec: TableSpec = TABLES[0];
   private table = document.createElement("canvas");
   private shadow = shadowSprite();
   private ro: ResizeObserver;
@@ -111,6 +119,8 @@ export class Game {
     this.g = canvas.getContext("2d")!;
     this.onHud = onHud;
     this.options = options;
+    if (options.cue) this.cueSpec = options.cue;
+    if (options.table) this.tableSpec = options.table;
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
     canvas.addEventListener("pointermove", this.onMove);
@@ -213,7 +223,7 @@ export class Game {
     t.height = Math.ceil(VIEW_H * this.s);
     const tg = t.getContext("2d")!;
     tg.setTransform(this.s, 0, 0, this.s, 0, 0);
-    renderTable(tg, this.s);
+    renderTable(tg, this.s, this.tableSpec.palette);
     for (const b of this.balls) b.dirty = true;
   }
 
@@ -410,18 +420,27 @@ export class Game {
   }
 
   // ── Shot ──────────────────────────────────────────────────────
+  /** The house cue steps in for the CPU so bought gear never buys a win. */
+  private get activeCue(): CueSpec {
+    return this.options.cpu && this.turn === 1 ? CUES[0] : this.cueSpec;
+  }
+
   private launch() {
     const c = this.balls[0];
-    const v0 = MAX_SPEED * (0.04 + 0.96 * this.power);
+    const cue = this.activeCue;
+    const v0 = MAX_SPEED * (0.04 + 0.96 * this.power) * cue.power;
     const dx = Math.cos(this.aim),
       dy = Math.sin(this.aim);
     const side = this.spinX * 0.5,
       top = -this.spinY * 0.5; // tip offset in ball radii
-    c.vx = dx * v0;
-    c.vy = dy * v0; // along the stick, away from it
-    c.wx = dx * 2.5 * top * v0;
-    c.wy = dy * 2.5 * top * v0; // follow (+) / draw (-)
-    c.sz = -2.5 * side * v0; // english
+    // Squirt: side english nudges the cue ball away from the tip. A better cue
+    // holds that deflection in check, which is what "touch" buys.
+    const squirt = (-side * v0 * 0.032) / cue.touch;
+    c.vx = dx * v0 - dy * squirt;
+    c.vy = dy * v0 + dx * squirt; // along the stick, away from it
+    c.wx = dx * 2.5 * top * v0 * cue.touch;
+    c.wy = dy * 2.5 * top * v0 * cue.touch; // follow (+) / draw (-)
+    c.sz = -2.5 * side * v0 * cue.touch; // english
     this.shot = {
       first: -1,
       potted: [],
@@ -544,7 +563,10 @@ export class Game {
       while (this.acc >= H) {
         this.acc -= H;
         this.hits.length = 0;
-        step(this.balls, H, this.hits);
+        step(this.balls, H, this.hits, {
+          roll: this.tableSpec.speed,
+          pocket: 1 + this.tableSpec.pocket / 20,
+        });
         for (const h of this.hits) this.onHit(h);
       }
       updateSinking(this.balls, dt);
@@ -685,6 +707,7 @@ export class Game {
   }
 
   private drawGuide(g: CanvasRenderingContext2D) {
+    const sight = 0.72 + 0.28 * this.activeCue.sight / 1.3;
     const c = this.balls[0],
       dx = Math.cos(this.aim),
       dy = Math.sin(this.aim);
@@ -720,7 +743,7 @@ export class Game {
         full = dx * nx + dy * ny;
       // ...but only as far as it can roll before meeting another ball.
       const l1 = Math.min(
-        R + 28 + 95 * full,
+        R + 28 + 95 * full * sight,
         rayBalls(this.balls, h.ball.x, h.ball.y, nx, ny, 0, h.ball.id).t,
       );
       if (l1 > R + 5) {
@@ -736,7 +759,7 @@ export class Game {
       if (tl > 0.03) {
         tx /= tl;
         ty /= tl;
-        const l2 = 14 + 70 * tl;
+        const l2 = (14 + 70 * tl) * sight;
         g.strokeStyle = `rgba(${col},0.35)`;
         g.beginPath();
         g.moveTo(gx + tx * (R + 2), gy + ty * (R + 2));
@@ -821,11 +844,19 @@ export class Game {
 
     const pull = 6 + this.power * 70; // stick draws back with power
     if (this.phase === "aim")
-      drawCue(g, c.x, c.y, this.aim, pull + Math.sin(this.time * 2.4) * 1.5, 1);
+      drawCue(
+        g,
+        c.x,
+        c.y,
+        this.aim,
+        pull + Math.sin(this.time * 2.4) * 1.5,
+        1,
+        this.activeCue.parts,
+      );
     else if (this.phase === "strike") {
       const t = Math.min(1, this.strikeT / STRIKE);
-      drawCue(g, c.x, c.y, this.aim, pull * (1 - t * t), 1);
+      drawCue(g, c.x, c.y, this.aim, pull * (1 - t * t), 1, this.activeCue.parts);
     } else if (this.cueFade > 0)
-      drawCue(g, this.cueX, this.cueY, this.aim, 0, this.cueFade);
+      drawCue(g, this.cueX, this.cueY, this.aim, 0, this.cueFade, this.activeCue.parts);
   }
 }

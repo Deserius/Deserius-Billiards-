@@ -49,8 +49,27 @@ function poly(g: G, p: Vec2[]) {
   g.closePath();
 }
 
+export interface TablePalette {
+  cloth: [number, number, number];
+  rail: [string, string, string];
+  cushion: [string, string, string];
+  neon: string;
+}
+
+const HOUSE_PALETTE: TablePalette = {
+  cloth: [25, 130, 98],
+  rail: ["#513351", "#322033", "#1e1423"],
+  cushion: ["#45ac83", "#248367", "#104d40"],
+  neon: "rgba(172,101,255,0.36)",
+};
+
+const rgb = (c: [number, number, number], k = 1) =>
+  `rgb(${Math.round(Math.min(255, c[0] * k))},${Math.round(
+    Math.min(255, c[1] * k),
+  )},${Math.round(Math.min(255, c[2] * k))})`;
+
 // g must already be scaled by s (device pixels per logical pixel).
-export function renderTable(g: G, s: number) {
+export function renderTable(g: G, s: number, palette: TablePalette = HOUSE_PALETTE) {
   let seed = 1337;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -68,7 +87,7 @@ export function renderTable(g: G, s: number) {
   g.save();
   g.shadowColor = "rgba(154,72,255,0.75)";
   g.shadowBlur = 22 * s;
-  g.strokeStyle = "rgba(172,101,255,0.36)";
+  g.strokeStyle = palette.neon;
   g.lineWidth = 2;
   rr(g, OX + 3, OY + 3, OW - 6, OH - 6, 27);
   g.stroke();
@@ -79,9 +98,9 @@ export function renderTable(g: G, s: number) {
   rr(g, OX, OY, OW, OH, 30);
   g.clip();
   const wood = g.createLinearGradient(0, OY, 0, OY + OH);
-  wood.addColorStop(0, "#513351");
-  wood.addColorStop(0.5, "#322033");
-  wood.addColorStop(1, "#1e1423");
+  wood.addColorStop(0, palette.rail[0]);
+  wood.addColorStop(0.5, palette.rail[1]);
+  wood.addColorStop(1, palette.rail[2]);
   g.fillStyle = wood;
   g.fillRect(OX, OY, OW, OH);
   const sides: { p: Vec2[]; horiz: boolean; a: number; b: number }[] = [
@@ -172,9 +191,10 @@ export function renderTable(g: G, s: number) {
 
   // Cloth bed with woven noise
   const felt = g.createRadialGradient(MID_X, MID_Y, 0, MID_X, MID_Y, 520);
+  const cloth = palette.cloth;
   ramp(felt, (t) => {
     const k = Math.pow(t, 1.7);
-    return `rgb(${Math.round(25 - 11 * k)},${Math.round(130 - 48 * k)},${Math.round(98 - 40 * k)})`;
+    return rgb(cloth, 1 - 0.42 * k);
   });
   g.fillStyle = felt;
   g.fillRect(IX, IY, IW, IH);
@@ -221,7 +241,7 @@ export function renderTable(g: G, s: number) {
     g.shadowBlur = 9 * s;
     g.shadowOffsetX = 2 * s;
     g.shadowOffsetY = 4 * s;
-    g.fillStyle = "#0d5c2d";
+    g.fillStyle = rgb(cloth, 0.52);
     poly(g, c);
     g.fill();
     g.restore();
@@ -240,9 +260,9 @@ export function renderTable(g: G, s: number) {
       c[1].x + px * CUSH,
       c[1].y + py * CUSH,
     );
-    cg.addColorStop(0, "#45ac83");
-    cg.addColorStop(0.22, "#248367");
-    cg.addColorStop(1, "#104d40");
+    cg.addColorStop(0, palette.cushion[0]);
+    cg.addColorStop(0.22, palette.cushion[1]);
+    cg.addColorStop(1, palette.cushion[2]);
     g.fillStyle = cg;
     poly(g, c);
     g.fill();
@@ -399,6 +419,8 @@ const CUE_PARTS: [number, number, string][] = [
 const halfW = (d: number) => 2.2 + (d / CUE_LEN) * 4;
 
 // The stick lies BEHIND the ball along the aim direction: its tip points where the ball will go.
+export type CuePalette = [string, string, string, string, string, string, string, string];
+
 export function drawCue(
   g: G,
   x: number,
@@ -406,7 +428,21 @@ export function drawCue(
   ang: number,
   gap: number,
   alpha: number,
+  palette?: CuePalette,
 ) {
+  const parts: [number, number, string][] = palette
+    ? [
+        [0, 5, "#3f7fd0"],
+        [5, 16, palette[0]],
+        [16, 215, palette[1]],
+        [215, 222, palette[2]],
+        [222, 300, palette[3]],
+        [300, 372, palette[4]],
+        [372, 378, palette[5]],
+        [378, 394, palette[6]],
+        [394, 400, palette[7]],
+      ]
+    : CUE_PARTS;
   const x0 = -(R + gap);
   const body = (ox: number, oy: number) => {
     g.beginPath();
@@ -425,7 +461,7 @@ export function drawCue(
   g.fillStyle = "rgba(0,0,0,0.3)"; // shadow falls down-right in screen space
   body(5 * c + 8 * s, -5 * s + 8 * c);
   g.fill();
-  for (const [d0, d1, col] of CUE_PARTS) {
+  for (const [d0, d1, col] of parts) {
     g.fillStyle = col;
     g.beginPath();
     g.moveTo(x0 - d0, -halfW(d0));

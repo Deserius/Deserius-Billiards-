@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, PointerEvent } from "react";
+import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,7 +17,9 @@ import type { Hud } from "./game";
 import { BALL_RGB } from "./ballRender";
 import { sfx } from "./audio";
 import { formatChips } from "./arena";
+import { AvatarBadge, avatarForName } from "./avatars";
 import type { MatchConfig, MatchResult } from "./arena";
+import type { CueSpec, TableSpec } from "./shop";
 
 const SOLIDS = [1, 2, 3, 4, 5, 6, 7];
 const STRIPES = [9, 10, 11, 12, 13, 14, 15];
@@ -43,11 +45,13 @@ function Player({
   index,
   hud,
   opponent,
+  avatar,
 }: {
   name: string;
   index: number;
   hud: Hud | null;
   opponent?: boolean;
+  avatar?: ReactNode;
 }) {
   const group = hud?.groups[index];
   const ids = group === "solids" ? SOLIDS : group === "stripes" ? STRIPES : [];
@@ -57,7 +61,7 @@ function Player({
       className={`match-player ${opponent ? "opponent" : ""} ${active ? "is-active" : ""}`}
     >
       <div className={`player-avatar ${opponent ? "avatar-opponent" : ""}`}>
-        {name.slice(0, 1).toUpperCase()}
+        {avatar ?? name.slice(0, 1).toUpperCase()}
       </div>
       <div className="player-info">
         <div className="player-name">
@@ -161,7 +165,11 @@ function spinLabel(x: number, y: number) {
 interface Props {
   match: MatchConfig;
   result: MatchResult | null;
-  onComplete: (won: boolean) => void;
+  playerName: string;
+  playerAvatar: ReactNode;
+  cue: CueSpec;
+  table: TableSpec;
+  onComplete: (won: boolean, ballsPotted: number) => void;
   onLeave: () => void;
   onContinue: () => void;
   onCloseResult: () => void;
@@ -170,6 +178,10 @@ interface Props {
 export default function GameRoom({
   match,
   result,
+  playerName,
+  playerAvatar,
+  cue,
+  table,
   onComplete,
   onLeave,
   onContinue,
@@ -218,13 +230,18 @@ export default function GameRoom({
         setHud(next);
         if (next.phase === "over" && !settled.current) {
           settled.current = true;
-          completeRef.current(next.winner === 0);
+          completeRef.current(
+            next.winner === 0,
+            next.potted.filter((id) => id !== 0).length,
+          );
         }
       },
       {
         cpu: match.mode !== "local",
         difficulty: match.difficulty,
-        names: ["You", match.opponent],
+        names: [playerName, match.opponent],
+        cue,
+        table,
       },
     );
     gameRef.current = game;
@@ -232,7 +249,7 @@ export default function GameRoom({
       game.destroy();
       gameRef.current = null;
     };
-  }, [match.id, match.mode, match.difficulty, match.opponent]);
+  }, [match.id, match.mode, match.difficulty, match.opponent, playerName, cue, table]);
 
   useEffect(() => {
     gameRef.current?.setInputEnabled(!help && !confirmLeave && !result);
@@ -300,7 +317,7 @@ export default function GameRoom({
       </header>
 
       <div className="scoreboard">
-        <Player name="You" index={0} hud={hud} />
+        <Player name={playerName} index={0} hud={hud} avatar={playerAvatar} />
         <div className="match-center">
           <div className="match-label">
             {match.mode === "tournament"
@@ -318,7 +335,13 @@ export default function GameRoom({
                 : "FRIENDLY MATCH"}
           </div>
         </div>
-        <Player name={match.opponent} index={1} hud={hud} opponent />
+        <Player
+          name={match.opponent}
+          index={1}
+          hud={hud}
+          opponent
+          avatar={<AvatarBadge avatarId={avatarForName(match.opponent)} size={46} />}
+        />
       </div>
 
       <div className="table-layout">
@@ -430,6 +453,10 @@ export default function GameRoom({
               OR PRESS <kbd>SPACE</kbd>
             </div>
           )}
+          <div className="panel-signature">
+            {table.name.replace(/^The /i, "").toUpperCase()} ·{" "}
+            {cue.name.replace(/^The /i, "").toUpperCase()}
+          </div>
         </aside>
       </div>
 

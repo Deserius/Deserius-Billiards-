@@ -14,6 +14,7 @@ type SampleName =
   | "ball-hit-1"
   | "ball-hit-2"
   | "ball-hit-3"
+  | "ball-hit-4"
   | "cushion"
   | "pocket"
   | "cue-strike"
@@ -23,6 +24,7 @@ const SAMPLE_NAMES: SampleName[] = [
   "ball-hit-1",
   "ball-hit-2",
   "ball-hit-3",
+  "ball-hit-4",
   "cushion",
   "pocket",
   "cue-strike",
@@ -120,6 +122,8 @@ type PlayOptions = {
   pan?: number;
   key?: string;
   gap?: number;
+  /** Low-pass ceiling in Hz: softer collisions lose their top end. */
+  tone?: number;
 };
 
 function playSample(name: SampleName, options: PlayOptions = {}) {
@@ -141,7 +145,19 @@ function playSample(name: SampleName, options: PlayOptions = {}) {
   const gain = a.createGain();
   gain.gain.value = options.gain ?? 0.7;
 
-  source.connect(gain);
+  if (options.tone) {
+    // Phenolic click: a hard hit is bright and instantaneous, a soft one is a
+    // duller, lower report. Rolling the top off by impact strength gives the
+    // samples the dynamics a sampled loop alone cannot.
+    const filter = a.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = clamp(options.tone, 400, 16000);
+    filter.Q.value = 0.4;
+    source.connect(filter);
+    filter.connect(gain);
+  } else {
+    source.connect(gain);
+  }
   if (a.createStereoPanner) {
     const panner = a.createStereoPanner();
     panner.pan.value = clamp(options.pan ?? 0, -1, 1);
@@ -223,7 +239,12 @@ function noise(
   source.stop(now + duration + 0.02);
 }
 
-const BALL_VOICES: SampleName[] = ["ball-hit-1", "ball-hit-2", "ball-hit-3"];
+const BALL_VOICES: SampleName[] = [
+  "ball-hit-1",
+  "ball-hit-2",
+  "ball-hit-3",
+  "ball-hit-4",
+];
 
 export const sfx = {
   /** Create or resume the audio context. Must be called from a user gesture. */
@@ -248,9 +269,11 @@ export const sfx = {
     const voice = BALL_VOICES[Math.floor(Math.random() * BALL_VOICES.length)];
     const played = playSample(voice, {
       key: "hit",
-      gap: 0.011,
-      gain: 0.1 + 0.62 * Math.pow(strength, 0.72),
-      rate: rand(0.9, 1.12),
+      gap: 0.009,
+      gain: 0.12 + 0.6 * Math.pow(strength, 0.68),
+      // Harder collisions are both louder and brighter; soft ones dull down.
+      rate: rand(0.94, 1.06) * (0.96 + 0.1 * strength),
+      tone: 2600 + 12000 * Math.pow(strength, 0.8),
       pan: rand(-0.3, 0.3),
     });
     if (!played) {

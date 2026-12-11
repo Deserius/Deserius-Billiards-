@@ -208,8 +208,17 @@ export function createBalls(): Ball[] {
   return balls.sort((p, q) => p.id - q.id); // balls[id] is the ball with that id
 }
 
-export function step(balls: Ball[], dt: number, out: Hit[]) {
+export interface Surface {
+  /** Rolling resistance multiplier: >1 is a faster cloth. */
+  roll?: number;
+  /** Pocket radius multiplier: >1 is a more forgiving cut. */
+  pocket?: number;
+}
+
+export function step(balls: Ball[], dt: number, out: Hit[], surface: Surface = {}) {
   const n = balls.length;
+  const roll = surface.roll ?? 1;
+  const pocket = surface.pocket ?? 1;
 
   // Cloth friction + integration
   for (let i = 0; i < n; i++) {
@@ -230,7 +239,7 @@ export function step(balls: Ball[], dt: number, out: Hit[]) {
     } else {
       const sp = Math.hypot(b.vx, b.vy);
       if (sp > 0) {
-        const dec = (ROLL_DEC + ROLL_DRAG * sp) * dt;
+        const dec = (ROLL_DEC + ROLL_DRAG * sp) * dt * roll;
         const k = sp > dec ? 1 - dec / sp : 0;
         b.vx *= k;
         b.vy *= k;
@@ -345,7 +354,8 @@ export function step(balls: Ball[], dt: number, out: Hit[]) {
       const P = POCKETS[p],
         dx = b.x - P.x,
         dy = b.y - P.y;
-      if (dx * dx + dy * dy < P.r * P.r) {
+      const pr = P.r * pocket;
+      if (dx * dx + dy * dy < pr * pr) {
         hit = p;
         break;
       }

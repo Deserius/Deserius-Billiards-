@@ -15,9 +15,11 @@ import {
   Menu,
   Play,
   Sparkles,
+  Store,
   Swords,
   Target,
   Trophy,
+  Users,
   UsersRound,
   Volume2,
   VolumeX,
@@ -27,18 +29,26 @@ import {
 import GameRoom from "./GameRoom";
 import HelpCenter from "./HelpCenter";
 import type { HelpSection } from "./HelpCenter";
+import SplashScreen from "./SplashScreen";
+import AccountStudio from "./AccountStudio";
+import ShopPage from "./ShopPage";
+import LeaderboardPage from "./LeaderboardPage";
+import TrophyRoomPage from "./TrophyRoomPage";
+import ProfilePage from "./ProfilePage";
+import { AvatarBadge } from "./avatars";
 import { sfx } from "./audio";
 import {
   formatChips,
   getLeague,
+  hasAccount,
+  INITIAL_PROFILE,
   LEAGUES,
-  loadProfile,
   newTournament,
-  saveProfile,
   settleProfile,
   TOURNAMENTS,
 } from "./arena";
 import type {
+  Account,
   ActiveTournament,
   Difficulty,
   MatchConfig,
@@ -46,10 +56,31 @@ import type {
   Profile,
   Tournament,
 } from "./arena";
+import { CUES, TABLES, getCue, getTable } from "./shop";
+import { grantTrophies, TROPHIES } from "./trophies";
+import { profileRepository } from "./services";
 
-type Page = "lounge" | "tournaments" | "leagues";
+type Page =
+  | "lounge"
+  | "tournaments"
+  | "leagues"
+  | "shop"
+  | "leaderboard"
+  | "trophies"
+  | "profile";
 type SetupMode = "cpu" | "local";
 const HALL = "/images/deserius-neon-pool-hall.jpg";
+const TROPHY_TOTAL = TROPHIES.length;
+
+const PAGE_LABELS: Record<Page, string> = {
+  lounge: "THE LOUNGE",
+  tournaments: "TOURNAMENTS",
+  leagues: "MY LEAGUE",
+  shop: "THE PRO SHOP",
+  leaderboard: "CLUB RANKINGS",
+  trophies: "TROPHY ROOM",
+  profile: "MY CLUB CARD",
+};
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
@@ -68,37 +99,6 @@ function Brand({ compact = false }: { compact?: boolean }) {
 
 function ChipIcon({ size = 17 }: { size?: number }) {
   return <Coins size={size} className="chip-icon" strokeWidth={1.8} />;
-}
-
-function Splash() {
-  return (
-    <div className="splash">
-      <div className="splash-art" aria-hidden="true" />
-      <div className="splash-vignette" aria-hidden="true" />
-      <div className="splash-top">
-        <Brand />
-        <span className="splash-tagline">THE ART OF THE GAME</span>
-      </div>
-      <div className="splash-content">
-        <div className="eyebrow">
-          <span className="eyebrow-line" /> WELCOME TO THE CLUB
-        </div>
-        <p className="splash-line">Every great story starts at the table.</p>
-        <div className="splash-loading">
-          <div className="loading-track">
-            <span />
-          </div>
-          <div>
-            <span>PREPARING YOUR TABLE</span>
-            <span>PLEASE WAIT</span>
-          </div>
-        </div>
-      </div>
-      <div className="splash-foot">
-        A DIFFERENT KIND OF NIGHT OUT <span>8 BALL / AFTER DARK</span>
-      </div>
-    </div>
-  );
 }
 
 function Sidebar({
@@ -170,6 +170,32 @@ function Sidebar({
           <span>My League</span>
           <ChevronRight size={14} className="nav-arrow" />
         </button>
+        <div className="nav-caption nav-caption-inner">THE CLUB</div>
+        <button
+          className={page === "shop" ? "active" : ""}
+          onClick={() => go("shop")}
+        >
+          <Store size={18} />
+          <span>The Pro Shop</span>
+          <ChevronRight size={14} className="nav-arrow" />
+        </button>
+        <button
+          className={page === "leaderboard" ? "active" : ""}
+          onClick={() => go("leaderboard")}
+        >
+          <Users size={18} />
+          <span>Club Rankings</span>
+          <ChevronRight size={14} className="nav-arrow" />
+        </button>
+        <button
+          className={page === "trophies" ? "active" : ""}
+          onClick={() => go("trophies")}
+        >
+          <Trophy size={18} />
+          <span>Trophy Room</span>
+          <ChevronRight size={14} className="nav-arrow" />
+        </button>
+        <div className="nav-caption nav-caption-inner">HOUSE</div>
         <button
           onClick={() => {
             onHelp();
@@ -193,14 +219,24 @@ function Sidebar({
           </span>
           <ArrowUpRight size={15} />
         </button>
-        <div className="sidebar-profile">
-          <div className="small-avatar">Y</div>
+        <button
+          className="sidebar-profile"
+          onClick={() => {
+            onPage("profile");
+            onClose();
+          }}
+        >
+          <AvatarBadge
+            avatarId={profile.account.avatarId}
+            photo={profile.account.photo}
+            size={40}
+          />
           <div>
-            <strong>Your profile</strong>
+            <strong>{profile.account.name || "Create your card"}</strong>
             <span>{league.name} League</span>
           </div>
           <span className="profile-online" title="Local profile" />
-        </div>
+        </button>
         <button
           className="daily-button"
           onClick={onBonus}
@@ -233,12 +269,14 @@ function Topbar({
   sound,
   onToggleSound,
   onMenu,
+  onProfile,
 }: {
   page: Page;
   profile: Profile;
   sound: boolean;
   onToggleSound: () => void;
   onMenu: () => void;
+  onProfile: () => void;
 }) {
   return (
     <header className="topbar">
@@ -248,13 +286,7 @@ function Topbar({
       <div className="breadcrumbs">
         <span>DESERIUS</span>
         <ChevronRight size={13} />
-        <strong>
-          {page === "lounge"
-            ? "THE LOUNGE"
-            : page === "tournaments"
-              ? "TOURNAMENTS"
-              : "MY LEAGUE"}
-        </strong>
+        <strong>{PAGE_LABELS[page]}</strong>
       </div>
       <div className="topbar-right">
         <button
@@ -272,11 +304,15 @@ function Topbar({
         </div>
         <button
           className="top-avatar"
-          onClick={onMenu}
-          title="Your profile and menu"
-          aria-label="Open profile menu"
+          onClick={onProfile}
+          title="Your club card"
+          aria-label="Open your club card"
         >
-          Y
+          <AvatarBadge
+            avatarId={profile.account.avatarId}
+            photo={profile.account.photo}
+            size={40}
+          />
         </button>
       </div>
     </header>
@@ -288,12 +324,16 @@ function Lounge({
   onTournaments,
   onLocal,
   onLeague,
+  onShop,
+  onTrophies,
   profile,
 }: {
   onPlay: () => void;
   onTournaments: () => void;
   onLocal: () => void;
   onLeague: () => void;
+  onShop: () => void;
+  onTrophies: () => void;
   profile: Profile;
 }) {
   const { league, next, progress } = getLeague(profile.rating);
@@ -409,6 +449,38 @@ function Lounge({
                   : "MAX RANK"}
               </span>
             </div>
+          </button>
+        </div>
+
+        <div className="club-strip">
+          <button className="club-strip-card" onClick={onShop}>
+            <span className="club-strip-icon">
+              <Store size={19} />
+            </span>
+            <span className="club-strip-copy">
+              <strong>The Pro Shop</strong>
+              <small>
+                {getCue(profile.equipped.cue).name} ·{" "}
+                {getTable(profile.equipped.table).name}
+              </small>
+            </span>
+            <span className="club-strip-action">
+              SPEND CHIPS <ArrowUpRight size={14} />
+            </span>
+          </button>
+          <button className="club-strip-card" onClick={onTrophies}>
+            <span className="club-strip-icon gold">
+              <Trophy size={19} />
+            </span>
+            <span className="club-strip-copy">
+              <strong>Trophy Room</strong>
+              <small>
+                {profile.trophies.length} of {TROPHY_TOTAL} cases filled
+              </small>
+            </span>
+            <span className="club-strip-action">
+              OPEN THE CABINET <ArrowUpRight size={14} />
+            </span>
           </button>
         </div>
       </section>
@@ -858,9 +930,11 @@ function SetupDialog({
 }
 
 export default function App() {
-  const [loading, setLoading] = useState(true);
+  const [entered, setEntered] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [page, setPage] = useState<Page>("lounge");
-  const [profile, setProfile] = useState<Profile>(loadProfile);
+  const [profile, setProfile] = useState<Profile>(() => profileRepository.load());
   const profileRef = useRef(profile);
   const [setup, setSetup] = useState<SetupMode | null>(null);
   const [difficulty, setDifficulty] = useState<Difficulty>("rookie");
@@ -880,25 +954,41 @@ export default function App() {
   });
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const image = new Image();
-    let ready = false;
-    const show = () => {
-      if (!ready) {
-        ready = true;
-        timer = setTimeout(() => setLoading(false), 2000);
-      }
+    // Warm the lounge art and the splash photographs while the door card runs,
+    // so the bar only reaches full when the room can actually be shown.
+    const sources = [
+      HALL,
+      "/images/splash-desktop.jpg",
+      "/images/splash-mobile.jpg",
+    ];
+    let alive = true;
+    let done = 0;
+    const settle = () => {
+      done += 1;
+      if (alive && done >= sources.length) setReady(true);
     };
-    image.onload = show;
-    image.onerror = show;
-    image.src = HALL;
-    const fallback = setTimeout(show, 2000);
+    sources.forEach((src) => {
+      const image = new Image();
+      image.onload = settle;
+      image.onerror = settle;
+      image.src = src;
+    });
+    const fallback = setTimeout(() => alive && setReady(true), 9000);
     return () => {
-      clearTimeout(timer);
+      alive = false;
       clearTimeout(fallback);
-      image.onload = null;
-      image.onerror = null;
     };
+  }, []);
+
+  // Older saves (and imported ones) may satisfy trophies that were never
+  // awarded. Reconcile the cabinet once on load.
+  useEffect(() => {
+    const awarded = grantTrophies(profileRef.current);
+    if (awarded.awarded.length) {
+      profileRef.current = awarded.profile;
+      setProfile(awarded.profile);
+      profileRepository.save(awarded.profile);
+    }
   }, []);
 
   useEffect(() => {
@@ -939,7 +1029,23 @@ export default function App() {
   const updateProfile = (next: Profile) => {
     profileRef.current = next;
     setProfile(next);
-    saveProfile(next);
+    profileRepository.save(next);
+  };
+  /** Persists a change and lets the trophy cabinet react to it. */
+  const commit = (next: Profile, message?: string) => {
+    const awarded = grantTrophies(next);
+    updateProfile(awarded.profile);
+    if (awarded.awarded.length) {
+      const names = awarded.awarded.map((trophy) => trophy.name);
+      setToast(
+        awarded.awarded.length === 1
+          ? `Trophy unlocked — ${names[0]}.`
+          : `${awarded.awarded.length} trophies unlocked — ${names.join(", ")}.`,
+      );
+    } else if (message) {
+      setToast(message);
+    }
+    return awarded.profile;
   };
   const bonusAvailable =
     Date.now() - profile.lastBonus >= 24 * 60 * 60 * 1000;
@@ -962,6 +1068,60 @@ export default function App() {
   const openSetup = (mode: SetupMode) => {
     setStake(profileRef.current.balance >= 100 ? 100 : 0);
     setSetup(mode);
+  };
+  const buy = (kind: "cues" | "tables", id: string) => {
+    const current = profileRef.current;
+    const item =
+      kind === "cues"
+        ? CUES.find((cue) => cue.id === id)
+        : TABLES.find((table) => table.id === id);
+    if (!item) return;
+    const owned =
+      kind === "cues" ? current.inventory.cues : current.inventory.tables;
+    if (owned.includes(id)) return;
+    if (current.balance < item.price) {
+      setToast("Not enough play chips for that one yet.");
+      return;
+    }
+    commit({
+      ...current,
+      balance: current.balance - item.price,
+      inventory: { ...current.inventory, [kind]: [...owned, id] },
+      equipped: {
+        ...current.equipped,
+        [kind === "cues" ? "cue" : "table"]: id,
+      },
+    }, `${item.name} is yours — equipped and ready.`);
+  };
+  const equip = (kind: "cues" | "tables", id: string) => {
+    const current = profileRef.current;
+    commit({
+      ...current,
+      equipped: {
+        ...current.equipped,
+        [kind === "cues" ? "cue" : "table"]: id,
+      },
+    });
+  };
+  const saveAccount = (account: Account) => {
+    commit({ ...profileRef.current, account });
+    setEditing(false);
+  };
+  const resetProfile = () => {
+    profileRepository.reset();
+    const fresh: Profile = {
+      ...INITIAL_PROFILE,
+      account: { ...INITIAL_PROFILE.account },
+      inventory: { ...INITIAL_PROFILE.inventory },
+      equipped: { ...INITIAL_PROFILE.equipped },
+      stats: { ...INITIAL_PROFILE.stats },
+      trophies: [],
+      recent: [],
+    };
+    profileRef.current = fresh;
+    setProfile(fresh);
+    setPage("lounge");
+    setToast("Profile cleared. A new club card is waiting.");
   };
   const matchId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const startMatch = () => {
@@ -1012,17 +1172,24 @@ export default function App() {
     )
       return;
     const active = newTournament(tournament);
-    updateProfile({
+    commit({
       ...current,
       balance: current.balance - tournament.entry,
       tournament: active,
+      stats: {
+        ...current.stats,
+        tournamentsEntered: current.stats.tournamentsEntered + 1,
+      },
     });
     launchTournamentRound(active, tournament);
   };
-  const settleMatch = (won: boolean, forfeited = false) => {
+  const settleMatch = (won: boolean, ballsPotted = 0, forfeited = false) => {
     if (!match) return;
-    const settled = settleProfile(profileRef.current, match, won, forfeited);
-    updateProfile(settled.profile);
+    const settled = settleProfile(profileRef.current, match, won, forfeited, {
+      ballsPotted,
+      opponent: match.opponent,
+    });
+    commit(settled.profile);
     setResult(settled.result);
   };
   const closeResult = () => {
@@ -1033,7 +1200,7 @@ export default function App() {
   };
   const forfeit = () => {
     const wasTournament = match?.mode === "tournament";
-    settleMatch(false, true);
+    settleMatch(false, 0, true);
     setMatch(null);
     setResult(null);
     setPage(wasTournament ? "tournaments" : "lounge");
@@ -1042,22 +1209,54 @@ export default function App() {
   const claimBonus = () => {
     const current = profileRef.current;
     if (Date.now() - current.lastBonus < 24 * 60 * 60 * 1000) return;
-    updateProfile({
-      ...current,
-      balance: current.balance + 1000,
-      lastBonus: Date.now(),
-    });
-    setToast("1,000 play chips added to your balance.");
+    commit(
+      {
+        ...current,
+        balance: current.balance + 1000,
+        lastBonus: Date.now(),
+      },
+      "1,000 play chips added to your balance.",
+    );
   };
 
-  if (loading) return <Splash />;
+  if (!entered)
+    return (
+      <SplashScreen
+        ready={ready}
+        onEnter={() => {
+          sfx.unlock();
+          setEntered(true);
+        }}
+      />
+    );
+
+  if (!hasAccount(profile) || editing)
+    return (
+      <AccountStudio
+        mode={hasAccount(profile) ? "edit" : "create"}
+        profile={profile}
+        onSave={saveAccount}
+        onCancel={() => setEditing(false)}
+      />
+    );
+
   if (match)
     return (
       <GameRoom
         key={match.id}
         match={match}
         result={result}
-        onComplete={(won) => settleMatch(won)}
+        playerName={profile.account.name}
+        playerAvatar={
+          <AvatarBadge
+            avatarId={profile.account.avatarId}
+            photo={profile.account.photo}
+            size={46}
+          />
+        }
+        cue={getCue(profile.equipped.cue)}
+        table={getTable(profile.equipped.table)}
+        onComplete={(won, ballsPotted) => settleMatch(won, ballsPotted)}
         onLeave={forfeit}
         onCloseResult={closeResult}
         onContinue={() => {
@@ -1090,6 +1289,7 @@ export default function App() {
           sound={sound}
           onToggleSound={toggleSound}
           onMenu={() => setNavOpen(true)}
+          onProfile={() => setPage("profile")}
         />
         <main className="page-scroll">
           {page === "lounge" ? (
@@ -1098,6 +1298,8 @@ export default function App() {
               onLocal={() => openSetup("local")}
               onTournaments={() => setPage("tournaments")}
               onLeague={() => setPage("leagues")}
+              onShop={() => setPage("shop")}
+              onTrophies={() => setPage("trophies")}
               profile={profile}
             />
           ) : page === "tournaments" ? (
@@ -1106,11 +1308,33 @@ export default function App() {
               onEnter={enterTournament}
               onPlay={() => openSetup("cpu")}
             />
-          ) : (
+          ) : page === "leagues" ? (
             <LeaguePage
               profile={profile}
               onPlay={() => openSetup("cpu")}
               onTournaments={() => setPage("tournaments")}
+            />
+          ) : page === "shop" ? (
+            <ShopPage
+              profile={profile}
+              onBuy={buy}
+              onEquip={equip}
+              onPlay={() => openSetup("cpu")}
+            />
+          ) : page === "leaderboard" ? (
+            <LeaderboardPage
+              profile={profile}
+              onPlay={() => openSetup("cpu")}
+            />
+          ) : page === "trophies" ? (
+            <TrophyRoomPage profile={profile} onPlay={() => openSetup("cpu")} />
+          ) : (
+            <ProfilePage
+              profile={profile}
+              onEdit={() => setEditing(true)}
+              onShop={() => setPage("shop")}
+              onTrophies={() => setPage("trophies")}
+              onReset={resetProfile}
             />
           )}
         </main>
