@@ -9,7 +9,6 @@ import {
   Check,
   CircleDot,
   Coins,
-  Crosshair,
   Ticket,
   Crown,
   Flame,
@@ -30,6 +29,7 @@ import {
   trophyProgress,
 } from "./trophies";
 import type { Trophy, TrophyTier } from "./trophies";
+import { getCue } from "./shop";
 
 const ICONS = {
   cue: Target,
@@ -220,7 +220,12 @@ function TrophyCard({
           {trophy.reward.kind === "entry" ? (
             <Ticket size={11} />
           ) : trophy.reward.kind === "cue" ? (
-            <Crosshair size={11} />
+            <img
+              className="trophy-cue-art"
+              src={getCue(trophy.reward.cueId).art}
+              alt=""
+              loading="lazy"
+            />
           ) : (
             <Coins size={11} />
           )}

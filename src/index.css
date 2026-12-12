@@ -8071,3 +8071,12 @@ kbd {
     width: 96px;
   }
 }
+
+.trophy-cue-art {
+  display: block;
+  width: 58px;
+  height: 15px;
+  object-fit: cover;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
