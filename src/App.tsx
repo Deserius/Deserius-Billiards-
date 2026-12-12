@@ -18,6 +18,7 @@ import {
   Store,
   Swords,
   Target,
+  Ticket,
   Trophy,
   Users,
   UsersRound,
@@ -564,6 +565,23 @@ function TournamentPage({
           <Trophy size={30} strokeWidth={1.2} />
         </div>
       </div>
+      {!active && profile.freeEntries > 0 && (
+        <div className="free-entry-note">
+          <span className="free-entry-icon">
+            <Ticket size={16} />
+          </span>
+          <div>
+            <strong>
+              {profile.freeEntries === 1
+                ? "One free entry in your pocket"
+                : `${profile.freeEntries} free entries in your pocket`}
+            </strong>
+            <span>
+              Won from the trophy cabinet. They are spent before your chips.
+            </span>
+          </div>
+        </div>
+      )}
       {active && (
         <>
           <div className="active-event">
@@ -601,7 +619,8 @@ function TournamentPage({
       <div className="tournament-list">
         {TOURNAMENTS.map((item, index) => {
           const locked = profile.rating < item.requiredRating;
-          const insufficient = profile.balance < item.entry;
+          const hasFree = profile.freeEntries > 0;
+          const insufficient = profile.balance < item.entry && !hasFree;
           const isActive = active?.id === item.id;
           const anotherActive = Boolean(active && !isActive);
           return (
@@ -628,7 +647,15 @@ function TournamentPage({
                   <span>
                     ENTRY{" "}
                     <strong>
-                      <ChipIcon size={13} /> {formatChips(item.entry)}
+                      {hasFree ? (
+                        <>
+                          <Ticket size={13} /> FREE
+                        </>
+                      ) : (
+                        <>
+                          <ChipIcon size={13} /> {formatChips(item.entry)}
+                        </>
+                      )}
                     </strong>
                   </span>
                   <span>
@@ -657,6 +684,10 @@ function TournamentPage({
                     "EVENT IN PROGRESS"
                   ) : insufficient ? (
                     "NOT ENOUGH CHIPS"
+                  ) : hasFree ? (
+                    <>
+                      <Ticket size={14} /> ENTER FREE
+                    </>
                   ) : (
                     "ENTER EVENT"
                   )}{" "}
@@ -1037,10 +1068,13 @@ export default function App() {
     updateProfile(awarded.profile);
     if (awarded.awarded.length) {
       const names = awarded.awarded.map((trophy) => trophy.name);
+      const payout = awarded.rewards.length
+        ? ` ${awarded.rewards.join(" · ")}.`
+        : "";
       setToast(
         awarded.awarded.length === 1
-          ? `Trophy unlocked — ${names[0]}.`
-          : `${awarded.awarded.length} trophies unlocked — ${names.join(", ")}.`,
+          ? `Trophy unlocked — ${names[0]}.${payout}`
+          : `${awarded.awarded.length} trophies unlocked — ${names.join(", ")}.${payout}`,
       );
     } else if (message) {
       setToast(message);
@@ -1166,15 +1200,17 @@ export default function App() {
         launchTournamentRound(current.tournament, tournament);
       return;
     }
+    const free = current.freeEntries > 0;
     if (
       current.rating < tournament.requiredRating ||
-      current.balance < tournament.entry
+      (current.balance < tournament.entry && !free)
     )
       return;
     const active = newTournament(tournament);
     commit({
       ...current,
-      balance: current.balance - tournament.entry,
+      balance: free ? current.balance : current.balance - tournament.entry,
+      freeEntries: free ? current.freeEntries - 1 : current.freeEntries,
       tournament: active,
       stats: {
         ...current.stats,

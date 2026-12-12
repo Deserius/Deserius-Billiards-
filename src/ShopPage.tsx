@@ -58,23 +58,15 @@ function StatBar({
 
 const fit = (value: number) => Math.max(0, Math.min(100, value));
 
-function CueVisual({ cue }: { cue: CueSpec }) {
+function CueArt({ cue, className = "" }: { cue: CueSpec; className?: string }) {
   return (
-    <div className="cue-visual" aria-hidden="true">
-      <span
-        className="cue-visual-shine"
-        style={{ background: `linear-gradient(90deg, transparent, ${cue.accent})` }}
-      />
-      {cue.parts.map((color, index) => (
-        <i
-          key={index}
-          style={{
-            background: color,
-            flexGrow: [2, 22, 2, 12, 10, 1.5, 3, 1][index] ?? 4,
-          }}
-        />
-      ))}
-    </div>
+    <img
+      className={`cue-art ${className}`.trim()}
+      src={cue.art}
+      alt={`${cue.name} — ${cue.maker} cue`}
+      loading="lazy"
+      draggable={false}
+    />
   );
 }
 
@@ -151,7 +143,7 @@ export default function ShopPage({
         <div className="loadout-card">
           <span className="loadout-label">IN THE CASE</span>
           <div className="loadout-main">
-            <CueVisual cue={equippedCue} />
+            <CueArt cue={equippedCue} className="cue-art-sm" />
             <div>
               <strong>{equippedCue.name}</strong>
               <span>
@@ -222,9 +214,9 @@ export default function ShopPage({
                     </span>
                   )}
                 </div>
+                <CueArt cue={cue} />
                 <h3>{cue.name}</h3>
                 <span className="shop-maker">BY {cue.maker.toUpperCase()}</span>
-                <CueVisual cue={cue} />
                 <p>{cue.tagline}</p>
                 <div className="shop-stats">
                   {cueBars(cue).map((stat) => (

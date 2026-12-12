@@ -23,6 +23,8 @@ export interface CueSpec {
   /** Butt and shaft colours, in drawCue order: ferrule, shaft, joint, forearm, wrap, ring, sleeve, bumper. */
   parts: [string, string, string, string, string, string, string, string];
   accent: string;
+  /** Painted hero shot used by the pro shop. */
+  art: string;
 }
 
 export interface TableSpec {
@@ -68,6 +70,7 @@ export const CUES: CueSpec[] = [
       "#0c0c0c",
     ],
     accent: "#c9a24a",
+    art: "/cues/cue-house.jpg",
   },
   {
     id: "cue-ash",
@@ -90,6 +93,7 @@ export const CUES: CueSpec[] = [
       "#101010",
     ],
     accent: "#e6cf9c",
+    art: "/cues/cue-ash.jpg",
   },
   {
     id: "cue-copper",
@@ -112,6 +116,7 @@ export const CUES: CueSpec[] = [
       "#0d0b0a",
     ],
     accent: "#e08a44",
+    art: "/cues/cue-copper.jpg",
   },
   {
     id: "cue-midnight",
@@ -134,6 +139,7 @@ export const CUES: CueSpec[] = [
       "#090b10",
     ],
     accent: "#9fb4e6",
+    art: "/cues/cue-midnight.jpg",
   },
   {
     id: "cue-venom",
@@ -156,6 +162,7 @@ export const CUES: CueSpec[] = [
       "#0a0710",
     ],
     accent: "#c48bff",
+    art: "/cues/cue-venom.jpg",
   },
   {
     id: "cue-reaper",
@@ -178,6 +185,7 @@ export const CUES: CueSpec[] = [
       "#07080a",
     ],
     accent: "#9fb6c6",
+    art: "/cues/cue-reaper.jpg",
   },
   {
     id: "cue-sovereign",
@@ -200,6 +208,7 @@ export const CUES: CueSpec[] = [
       "#120c05",
     ],
     accent: "#ffd27a",
+    art: "/cues/cue-sovereign.jpg",
   },
 ];
 

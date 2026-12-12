@@ -9,6 +9,8 @@ import {
   Check,
   CircleDot,
   Coins,
+  Crosshair,
+  Ticket,
   Crown,
   Flame,
   Gem,
@@ -21,7 +23,12 @@ import {
 } from "lucide-react";
 import { formatChips } from "./arena";
 import type { Profile } from "./arena";
-import { TROPHIES, TROPHY_ORDER, trophyProgress } from "./trophies";
+import {
+  TROPHIES,
+  TROPHY_ORDER,
+  rewardLabel,
+  trophyProgress,
+} from "./trophies";
 import type { Trophy, TrophyTier } from "./trophies";
 
 const ICONS = {
@@ -78,7 +85,8 @@ export default function TrophyRoomPage({
           </h1>
           <p>
             Trophies are never bought — they are earned at the table and kept
-            here. Locked cases show exactly what is still owed.
+            here. Every case pays out the moment it opens: chips, free event
+            entries, or a cue from the rack.
           </p>
         </div>
         <div className="trophy-summary">
@@ -207,6 +215,17 @@ function TrophyCard({
         <p>{trophy.blurb}</p>
         <div className="progress-track trophy-progress">
           <span style={{ width: `${progress * 100}%` }} />
+        </div>
+        <div className={`trophy-reward ${earned ? "is-paid" : ""}`}>
+          {trophy.reward.kind === "entry" ? (
+            <Ticket size={11} />
+          ) : trophy.reward.kind === "cue" ? (
+            <Crosshair size={11} />
+          ) : (
+            <Coins size={11} />
+          )}
+          <span>{rewardLabel(trophy.reward)}</span>
+          {earned && <em>PAID</em>}
         </div>
         <div className="trophy-meta">
           <span>

@@ -4,9 +4,17 @@
 // profile's own record. The trophy room shows the whole cabinet, locked cases
 // included, with the exact progress needed to open them.
 
+import { formatChips } from "./arena";
 import type { Profile } from "./arena";
+import { getCue } from "./shop";
 
 export type TrophyTier = "bronze" | "silver" | "gold" | "platinum";
+
+/** Every case pays out when it opens: chips, a free event entry, or a cue. */
+export type TrophyReward =
+  | { kind: "chips"; amount: number }
+  | { kind: "entry"; amount: number }
+  | { kind: "cue"; cueId: string };
 
 export interface Trophy {
   id: string;
@@ -30,12 +38,43 @@ export interface Trophy {
   goal: number;
   /** Optional suffix shown after the progress numbers. */
   unit?: string;
+  /** Paid out once, the moment the case opens. */
+  reward: TrophyReward;
 }
 
 const eventWins = (profile: Profile, id: string) =>
   profile.stats.eventWins[id] ?? 0;
 
-export const TROPHIES: Trophy[] = [
+type TrophyBlueprint = Omit<Trophy, "reward">;
+
+const REWARDS: Record<string, TrophyReward> = {
+  "first-win": { kind: "chips", amount: 250 },
+  "five-wins": { kind: "chips", amount: 500 },
+  "twenty-five-wins": { kind: "chips", amount: 1500 },
+  "hundred-wins": { kind: "chips", amount: 5000 },
+  "fifty-pots": { kind: "chips", amount: 300 },
+  "two-fifty-pots": { kind: "chips", amount: 900 },
+  "thousand-pots": { kind: "chips", amount: 3000 },
+  "streak-3": { kind: "chips", amount: 400 },
+  "streak-6": { kind: "chips", amount: 1200 },
+  "streak-10": { kind: "chips", amount: 4000 },
+  "first-entry": { kind: "entry", amount: 1 },
+  finalist: { kind: "entry", amount: 1 },
+  "violet-champion": { kind: "cue", cueId: "cue-ash" },
+  "midnight-champion": { kind: "cue", cueId: "cue-midnight" },
+  "diamond-champion": { kind: "cue", cueId: "cue-reaper" },
+  "grand-slam": { kind: "chips", amount: 10000 },
+  "silver-league": { kind: "entry", amount: 2 },
+  "gold-league": { kind: "cue", cueId: "cue-copper" },
+  "diamond-league": { kind: "cue", cueId: "cue-sovereign" },
+  "chips-10k": { kind: "chips", amount: 1000 },
+  "chips-100k": { kind: "chips", amount: 8000 },
+  "cue-collector": { kind: "chips", amount: 1000 },
+  "table-collector": { kind: "chips", amount: 2000 },
+  sovereign: { kind: "chips", amount: 12000 },
+};
+
+const BLUEPRINTS: TrophyBlueprint[] = [
   {
     id: "first-win",
     name: "First Blood",
@@ -276,6 +315,23 @@ export const TROPHIES: Trophy[] = [
   },
 ];
 
+export const TROPHIES: Trophy[] = BLUEPRINTS.map((trophy) => ({
+  ...trophy,
+  reward: REWARDS[trophy.id] ?? { kind: "chips", amount: 200 },
+}));
+
+/** One line the cabinet, the toast and the shop can all use. */
+export function rewardLabel(reward: TrophyReward): string {
+  if (reward.kind === "chips") return `+${formatChips(reward.amount)} chips`;
+  if (reward.kind === "entry")
+    return reward.amount === 1 ? "Free event entry" : `${reward.amount} free entries`;
+  return `Free cue · ${getCue(reward.cueId).name}`;
+}
+
+export function rewardIcon(reward: TrophyReward): "coins" | "ticket" | "cue" {
+  return reward.kind === "chips" ? "coins" : reward.kind === "entry" ? "ticket" : "cue";
+}
+
 export const TROPHY_ORDER: Record<TrophyTier, number> = {
   bronze: 0,
   silver: 1,
@@ -298,6 +354,8 @@ export function trophyProgress(profile: Profile, trophy: Trophy) {
 export function grantTrophies(profile: Profile): {
   profile: Profile;
   awarded: Trophy[];
+  /** Human-readable payout lines, one per award. */
+  rewards: string[];
 } {
   const now = Date.now();
   const fresh = TROPHIES.filter(
@@ -305,16 +363,49 @@ export function grantTrophies(profile: Profile): {
       trophy.progress(profile) >= trophy.goal &&
       !profile.trophies.some((award) => award.id === trophy.id),
   );
-  if (!fresh.length) return { profile, awarded: [] };
+  if (!fresh.length) return { profile, awarded: [], rewards: [] };
+
+  let balance = profile.balance;
+  let chipsPaid = 0;
+  let freeEntries = profile.freeEntries;
+  const cues = [...profile.inventory.cues];
+  const rewards: string[] = [];
+
+  for (const trophy of fresh) {
+    const reward = trophy.reward;
+    if (reward.kind === "chips") {
+      balance += reward.amount;
+      chipsPaid += reward.amount;
+      rewards.push(rewardLabel(reward));
+    } else if (reward.kind === "entry") {
+      freeEntries += reward.amount;
+      rewards.push(rewardLabel(reward));
+    } else if (cues.includes(reward.cueId)) {
+      // Already in the case: the club pays its value in chips instead.
+      const { name, price } = getCue(reward.cueId);
+      balance += price;
+      chipsPaid += price;
+      rewards.push(`${name} already in your case — ${formatChips(price)} chips instead`);
+    } else {
+      cues.push(reward.cueId);
+      rewards.push(rewardLabel(reward));
+    }
+  }
+
   return {
     profile: {
       ...profile,
+      balance,
+      freeEntries,
+      inventory: { ...profile.inventory, cues },
+      stats: { ...profile.stats, chipsEarned: profile.stats.chipsEarned + chipsPaid },
       trophies: [
         ...profile.trophies,
         ...fresh.map((trophy) => ({ id: trophy.id, at: now })),
       ],
     },
     awarded: fresh,
+    rewards,
   };
 }
 

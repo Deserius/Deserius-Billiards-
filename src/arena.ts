@@ -136,6 +136,8 @@ export interface Profile {
   titles: number;
   lastBonus: number;
   pendingStake: number;
+  /** Tournament entries won from the trophy cabinet, spent before chips. */
+  freeEntries: number;
   tournament: ActiveTournament | null;
   account: Account;
   inventory: Inventory;
@@ -173,6 +175,7 @@ export const INITIAL_PROFILE: Profile = {
   titles: 0,
   lastBonus: 0,
   pendingStake: 0,
+  freeEntries: 0,
   tournament: null,
   account: { ...EMPTY_ACCOUNT },
   inventory: { cues: [DEFAULT_CUE_ID], tables: [DEFAULT_TABLE_ID] },
@@ -283,6 +286,7 @@ export function sanitizeProfile(raw: unknown): Profile {
     losses: num(data.losses, 0),
     titles: num(data.titles, 0),
     lastBonus: num(data.lastBonus, 0),
+    freeEntries: num(data.freeEntries, 0, 99),
     // A reloaded one-off match is cancelled and its unsettled stake is returned.
     pendingStake: 0,
     tournament,

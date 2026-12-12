@@ -92,24 +92,6 @@ export default function SplashScreen({
       </div>
 
       <div className={`splash-overlay ${done ? "is-done" : ""}`}>
-        <div
-          className="splash-ball"
-          style={
-            { ["--spin" as string]: `${spin}deg` } as React.CSSProperties
-          }
-          aria-hidden="true"
-        >
-          <span className="splash-ball-shadow" />
-          <span className="splash-ball-sphere">
-            <span className="splash-ball-face">
-              <span className="splash-ball-disc">
-                <i>8</i>
-              </span>
-            </span>
-            <span className="splash-ball-gloss" />
-          </span>
-        </div>
-
         {!done ? (
           <div className="splash-progress">
             <div className="splash-progress-head">
@@ -117,8 +99,17 @@ export default function SplashScreen({
               <span className="splash-percent">{percent}%</span>
             </div>
             <div className="splash-track">
-              <span style={{ width: `${Math.max(2, percent)}%` }} />
-              <i style={{ left: `${Math.min(100, Math.max(0, percent))}%` }} />
+              <span style={{ width: `${Math.max(1.5, percent)}%` }} />
+              {/* The eight ball rides the end of the load, turning as it goes. */}
+              <span
+                className="splash-knob"
+                style={{ left: `${Math.min(100, Math.max(0, percent))}%` }}
+                aria-hidden="true"
+              >
+                <i style={{ ["--spin" as string]: `${spin}deg` } as React.CSSProperties}>
+                  <b>8</b>
+                </i>
+              </span>
             </div>
             <div className="splash-progress-foot">
               <span>PREPARING YOUR TABLE</span>

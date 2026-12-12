@@ -1,25 +1,36 @@
 // The club card.
 //
-// One component covers both moments: the first-run creation of a player and a
-// later edit of the same card. A photograph may be uploaded, or one of the
-// club's ninety-six engraved badges chosen; either way the account object that
-// comes out is the same shape a hosted account will use.
+// One screen covers both moments: the first-run creation of a player and a
+// later edit of the same card. The card sits in the middle of the room with the
+// form beneath it, so the whole thing reads as one symmetric column. The face
+// is hidden behind the badge until the player taps it — a cast of portraits is
+// a big decision, not a wall of noise — and the name starts on a house nickname
+// so nobody has to invent one.
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   Check,
-  Crown,
+  Dices,
   ImagePlus,
+  Lock,
   Shuffle,
   Store,
   Trash2,
   Trophy,
   Upload,
+  UserRound,
   X,
 } from "lucide-react";
-import { AVATARS, AvatarBadge, DEFAULT_AVATAR } from "./avatars";
+import {
+  AVATARS,
+  AvatarBadge,
+  DEFAULT_AVATAR,
+  getAvatar,
+  randomAvatarId,
+  randomName,
+} from "./avatars";
 import { formatChips, getLeague } from "./arena";
 import type { Account, Profile } from "./arena";
 import {
@@ -43,18 +54,30 @@ export default function AccountStudio({
   onCancel?: () => void;
 }) {
   const existing = profile.account;
-  const [name, setName] = useState(existing.name);
+  const [name, setName] = useState(() => existing.name || randomName());
+  const [nameTouched, setNameTouched] = useState(Boolean(existing.name));
   const [motto, setMotto] = useState(existing.motto);
   const [avatarId, setAvatarId] = useState(existing.avatarId || DEFAULT_AVATAR);
   const [preview, setPreview] = useState<string | null>(existing.photo);
+  const [facesOpen, setFacesOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pickerRef = useRef<HTMLElement>(null);
 
-  const league = useMemo(
-    () => getLeague(profile.rating).league,
-    [profile.rating],
-  );
+  // Opening the cast should not leave the grid half below the fold.
+  useEffect(() => {
+    if (!facesOpen) return;
+    const node = pickerRef.current;
+    if (!node) return;
+    const id = window.setTimeout(
+      () => node.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+      80,
+    );
+    return () => window.clearTimeout(id);
+  }, [facesOpen]);
+
+  const league = useMemo(() => getLeague(profile.rating).league, [profile.rating]);
   const invalid = nameError(name);
 
   const save = () => {
@@ -75,13 +98,14 @@ export default function AccountStudio({
     onSave(createAccount({ name, avatarId, photo: preview, motto }));
   };
 
-  const upload = async (file: File | undefined) => {
-    if (!file) return;
+  const upload = async (file_: File | undefined) => {
+    if (!file_) return;
     setBusy(true);
     setError(null);
     try {
-      const data = await readProfilePhoto(file);
+      const data = await readProfilePhoto(file_);
       setPreview(data);
+      setFacesOpen(true);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "That image failed.");
     } finally {
@@ -90,152 +114,223 @@ export default function AccountStudio({
     }
   };
 
-  const randomise = () => {
-    const next = AVATARS[Math.floor(Math.random() * AVATARS.length)];
-    setAvatarId(next.id);
+  const chooseFace = (id: string, suggested: string) => {
+    setAvatarId(id);
     setPreview(null);
+    if (!nameTouched) setName(suggested);
+  };
+
+  const shuffleFace = () => {
+    const id = randomAvatarId(avatarId);
+    chooseFace(id, getAvatar(id).name);
+  };
+
+  const reshuffleName = () => {
+    setName(randomName(name));
+    setNameTouched(false);
+    setError(null);
   };
 
   return (
-    <div className={`studio ${mode === "create" ? "studio-first-run" : ""}`}>
+    <div className={`studio cc-studio ${mode === "create" ? "studio-first-run" : ""}`}>
       {mode === "edit" && (
         <div className="studio-bar">
           <button className="icon-button" onClick={onCancel} aria-label="Back">
             <ArrowLeft size={18} />
           </button>
           <span>CLUB CARD</span>
-          <button
-            className="icon-button"
-            onClick={onCancel}
-            aria-label="Close"
-          >
+          <button className="icon-button" onClick={onCancel} aria-label="Close">
             <X size={18} />
           </button>
         </div>
       )}
 
-      <div className="studio-inner">
-        <header className="studio-head">
-          <div className="studio-kicker">
+      <div className="cc-shell">
+        <header className="cc-head">
+          <span className="cc-kicker">
             {mode === "create" ? "MEMBERSHIP" : "YOUR IDENTITY"}
-          </div>
+          </span>
           <h1>
             {mode === "create" ? (
               <>
-                Make your <em>club card.</em>
+                Make your <em>club card</em>.
               </>
             ) : (
               <>
-                Your <em>club card.</em>
+                Your <em>club card</em>.
               </>
             )}
           </h1>
           <p>
             {mode === "create"
-              ? "A name, a badge and a photograph if you want one. Everything stays on this device."
+              ? "A name, a face and a line about yourself. Everything stays on this device."
               : "Change how the club knows you. Your record, chips and trophies stay untouched."}
           </p>
         </header>
 
-        <div className="studio-body">
-          <section className="studio-preview" aria-label="Card preview">
-            <div className="club-card">
-              <div className="club-card-top">
-                <span className="club-card-brand">DESERIUS BILLIARDS</span>
-                <span className="club-card-league">{league.name.toUpperCase()}</span>
-              </div>
-              <div className="club-card-main">
+        <section className="cc-stage" aria-label="Card preview">
+          <div className="club-card">
+            <div className="club-card-top">
+              <span className="club-card-brand">DESERIUS BILLIARDS</span>
+              <span className="club-card-league">{league.name.toUpperCase()}</span>
+            </div>
+            <div className="club-card-main">
+              <button
+                className={`cc-peek ${facesOpen ? "is-open" : ""}`}
+                onClick={() => setFacesOpen((open) => !open)}
+                aria-expanded={facesOpen}
+                aria-label={facesOpen ? "Hide the portraits" : "Choose a portrait"}
+              >
                 <AvatarBadge
                   avatarId={avatarId}
                   photo={preview}
                   size={96}
                   className="club-card-avatar"
                 />
-                <div className="club-card-identity">
-                  <strong>{name.trim() || "Your name"}</strong>
-                  <span>{motto.trim() || "Member of the house"}</span>
-                </div>
-              </div>
-              <div className="club-card-stats">
-                <div>
-                  <span>RATING</span>
-                  <strong>{formatChips(profile.rating)}</strong>
-                </div>
-                <div>
-                  <span>WINS</span>
-                  <strong>{profile.wins}</strong>
-                </div>
-                <div>
-                  <span>TITLES</span>
-                  <strong>{profile.titles}</strong>
-                </div>
-              </div>
-              <span className="club-card-shine" aria-hidden="true" />
-            </div>
-
-            <div className="studio-photo">
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(event) => void upload(event.target.files?.[0])}
-              />
-              <button
-                className="secondary-button"
-                onClick={() => fileRef.current?.click()}
-                disabled={busy}
-              >
-                <Upload size={15} />
-                {busy ? "PREPARING…" : preview ? "REPLACE PHOTO" : "UPLOAD A PHOTO"}
+                <span className="cc-peek-ring" aria-hidden="true" />
+                <span className="cc-peek-hint">
+                  {facesOpen ? <X size={13} /> : <ImagePlus size={13} />}
+                  {facesOpen ? "CLOSE" : "CHANGE"}
+                </span>
               </button>
-              {preview && (
+              <div className="club-card-identity">
+                <strong>{name.trim() || "Your name"}</strong>
+                <span>{motto.trim() || "Member of the house"}</span>
+                <small>
+                  <Lock size={10} /> {mode === "create" ? "NOT YET ISSUED" : "MEMBER"}
+                </small>
+              </div>
+            </div>
+            <div className="club-card-stats">
+              <div>
+                <span>RATING</span>
+                <strong>{formatChips(profile.rating)}</strong>
+              </div>
+              <div>
+                <span>WINS</span>
+                <strong>{profile.wins}</strong>
+              </div>
+              <div>
+                <span>TITLES</span>
+                <strong>{profile.titles}</strong>
+              </div>
+              <div>
+                <span>CHIPS</span>
+                <strong>{formatChips(profile.balance)}</strong>
+              </div>
+            </div>
+            <span className="club-card-shine" aria-hidden="true" />
+          </div>
+
+          <button
+            className="cc-stage-note"
+            onClick={() => setFacesOpen((open) => !open)}
+            aria-expanded={facesOpen}
+          >
+            <UserRound size={13} />
+            {preview
+              ? "Using your photograph"
+              : facesOpen
+                ? `${AVATARS.length} portraits — tap one`
+                : "Tap the badge to choose a portrait"}
+          </button>
+        </section>
+
+        {facesOpen && (
+          <section className="cc-picker" aria-label="Choose a portrait" ref={pickerRef}>
+            <div className="cc-picker-head">
+              <div>
+                <strong>CHOOSE YOUR FACE</strong>
+                <span>
+                  {AVATARS.length} PORTRAITS · HUMANS, ROBOTS, ALIENS AND WORSE
+                </span>
+              </div>
+              <div className="cc-picker-tools">
+                <button className="ghost-button" onClick={shuffleFace}>
+                  <Shuffle size={14} /> SHUFFLE
+                </button>
                 <button
                   className="ghost-button"
-                  onClick={() => setPreview(null)}
+                  onClick={() => fileRef.current?.click()}
+                  disabled={busy}
                 >
-                  <Trash2 size={15} /> USE A BADGE
+                  <Upload size={14} /> {busy ? "PREPARING…" : "MY PHOTO"}
+                </button>
+              </div>
+            </div>
+
+            <div className="cc-faces">
+              {AVATARS.map((avatar) => {
+                const selected = !preview && avatar.id === avatarId;
+                return (
+                  <button
+                    key={avatar.id}
+                    className={`cc-face ${selected ? "is-selected" : ""}`}
+                    onClick={() => chooseFace(avatar.id, avatar.name)}
+                    aria-pressed={selected}
+                    title={avatar.tag}
+                  >
+                    <span className="cc-face-art">
+                      <img src={avatar.src} alt="" loading="lazy" draggable={false} />
+                      {selected && (
+                        <span className="cc-face-check">
+                          <Check size={12} strokeWidth={3} />
+                        </span>
+                      )}
+                    </span>
+                    <span className="cc-face-name">{avatar.name}</span>
+                  </button>
+                );
+              })}
+              {preview && (
+                <button
+                  className="cc-face is-selected"
+                  onClick={() => fileRef.current?.click()}
+                  title="Your photograph"
+                >
+                  <span className="cc-face-art">
+                    <img src={preview} alt="" draggable={false} />
+                    <span className="cc-face-check">
+                      <Check size={12} strokeWidth={3} />
+                    </span>
+                  </span>
+                  <span className="cc-face-name">Your photo</span>
                 </button>
               )}
             </div>
-            <p className="studio-note">
-              <ImagePlus size={14} /> Photos are cropped square and stored on this
-              device only.
-            </p>
-            <ul className="studio-perks">
-              <li>
-                <Store size={14} />
-                <span>
-                  <strong>Pro shop</strong> — cues and tables bought with play chips
-                  change the stroke and the cloth.
-                </span>
-              </li>
-              <li>
-                <Trophy size={14} />
-                <span>
-                  <strong>Trophy room</strong> — twenty-four honours for match wins,
-                  streaks, pots and finals.
-                </span>
-              </li>
-              <li>
-                <Crown size={14} />
-                <span>
-                  <strong>Club rankings</strong> — your card sits in the ladder beside
-                  the house regulars.
-                </span>
-              </li>
-            </ul>
-          </section>
 
-          <section className="studio-form">
-            <label className="studio-field">
+            <div className="cc-picker-foot">
               <span>
-                PLAYER NAME <em>{name.trim().length}/{NAME_MAX}</em>
+                <ImagePlus size={13} /> Portraits ship with the club; a photograph is
+                cropped square and kept on this device.
               </span>
+              {preview && (
+                <button className="ghost-button" onClick={() => setPreview(null)}>
+                  <Trash2 size={13} /> REMOVE PHOTO
+                </button>
+              )}
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => void upload(event.target.files?.[0])}
+            />
+          </section>
+        )}
+
+        <div className="cc-fields">
+          <label className="studio-field">
+            <span>
+              PLAYER NAME <em>{name.trim().length}/{NAME_MAX}</em>
+            </span>
+            <div className="cc-input-row">
               <input
                 value={name}
                 onChange={(event) => {
                   setName(cleanName(event.target.value));
+                  setNameTouched(true);
                   setError(null);
                 }}
                 onKeyDown={(event) => {
@@ -243,82 +338,61 @@ export default function AccountStudio({
                 }}
                 placeholder="How the club will know you"
                 maxLength={NAME_MAX}
-                autoFocus={mode === "create"}
                 spellCheck={false}
               />
-              {error && <small className="studio-error">{error}</small>}
-              {!error && invalid && name.trim().length > 0 && (
-                <small className="studio-hint">{invalid}</small>
-              )}
-            </label>
-
-            <label className="studio-field">
-              <span>
-                MOTTO <em>OPTIONAL</em>
-              </span>
-              <input
-                value={motto}
-                onChange={(event) => setMotto(event.target.value.slice(0, MOTTO_MAX))}
-                placeholder="A line for the card"
-                maxLength={MOTTO_MAX}
-              />
-            </label>
-
-            <div className="studio-avatars">
-              <div className="studio-avatars-head">
-                <span>CHOOSE YOUR BADGE</span>
-                <div>
-                  <button className="ghost-button" onClick={randomise}>
-                    <Shuffle size={14} /> SHUFFLE
-                  </button>
-                  <span className="studio-avatar-count">
-                    {AVATARS.length} MARKS
-                  </span>
-                </div>
-              </div>
-              <div className="avatar-grid" role="listbox" aria-label="Avatar badges">
-                {AVATARS.map((avatar) => {
-                  const selected = !preview && avatar.id === avatarId;
-                  return (
-                    <button
-                      key={avatar.id}
-                      role="option"
-                      aria-selected={selected}
-                      className={`avatar-option ${selected ? "is-selected" : ""}`}
-                      onClick={() => {
-                        setAvatarId(avatar.id);
-                        setPreview(null);
-                      }}
-                      title={avatar.name}
-                    >
-                      <AvatarBadge avatarId={avatar.id} size={46} />
-                      {selected && (
-                        <span className="avatar-check">
-                          <Check size={11} strokeWidth={3} />
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              <button
+                className="cc-dice"
+                onClick={reshuffleName}
+                aria-label="Suggest another name"
+                title="Suggest another name"
+              >
+                <Dices size={16} />
+              </button>
             </div>
-          </section>
+            {error && <small className="studio-error">{error}</small>}
+            {!error && invalid && name.trim().length > 0 && (
+              <small className="studio-hint">{invalid}</small>
+            )}
+          </label>
+
+          <label className="studio-field">
+            <span>
+              MOTTO <em>OPTIONAL</em>
+            </span>
+            <input
+              value={motto}
+              onChange={(event) => setMotto(event.target.value.slice(0, MOTTO_MAX))}
+              placeholder="A line for the card"
+              maxLength={MOTTO_MAX}
+            />
+          </label>
         </div>
 
-        <footer className="studio-foot">
-          <span className="studio-privacy">
-            Stored on this device. Accounts and cloud saves are coming with
-            online play.
+        <div className="cc-perks">
+          <span>
+            <Store size={13} /> Pro shop
           </span>
+          <span>
+            <Trophy size={13} /> Trophy room
+          </span>
+          <span>
+            <UserRound size={13} /> Club rankings
+          </span>
+        </div>
+
+        <div className="cc-foot">
           <button
-            className="primary-button"
+            className="primary-button cc-cta"
             onClick={save}
             disabled={!!invalid || busy}
           >
             {mode === "create" ? "OPEN MY CLUB CARD" : "SAVE CHANGES"}
             <ArrowRight size={16} />
           </button>
-        </footer>
+          <span className="cc-privacy">
+            Stored on this device. Hosted accounts arrive with online play.
+          </span>
+        </div>
       </div>
     </div>
   );

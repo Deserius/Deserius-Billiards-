@@ -1,12 +1,12 @@
-// Avatar emblems.
+// Club faces.
 //
-// The club's avatars are house marks, not stock photography: fourteen engraved
-// glyphs struck in four metal-and-enamel colourways, fifty-six in total. Each
-// one is drawn with the same bevel, rim light and inner shadow as the rest of
-// the interface, so a badge reads as a pin on a jacket.
+// Every portrait is a rendered character — humans of every age, colour and
+// build, robots, aliens and creatures, each one lit in the same plum studio so
+// the grid reads as a single cast. Each face carries its own house nickname,
+// which doubles as a suggested player name.
 //
-// A player may also upload a photograph instead; the account service crops it
-// to a small square so it lives comfortably in localStorage.
+// Older saves still point at the enamel marks this club used to issue; those
+// ids resolve through the legacy glyph path below, so nothing breaks.
 
 import type { ComponentType } from "react";
 import {
@@ -45,106 +45,30 @@ export type AvatarPalette = {
 };
 
 const PALETTES: AvatarPalette[] = [
-  // Violet enamel
-  {
-    from: "#b06cf2",
-    to: "#3a1360",
-    ring: "#e6c9ff",
-    glow: "rgba(168,100,245,0.55)",
-    ink: "#fdf7ff",
-  },
-  // Cyan lacquer
-  {
-    from: "#63d8f5",
-    to: "#0b3b57",
-    ring: "#cdf2ff",
-    glow: "rgba(91,208,240,0.5)",
-    ink: "#f2fdff",
-  },
-  // Gold leaf
-  {
-    from: "#f3d38a",
-    to: "#5a3a10",
-    ring: "#fff2ce",
-    glow: "rgba(242,201,121,0.55)",
-    ink: "#fffaf0",
-  },
-  // Blood lacquer
-  {
-    from: "#f2798c",
-    to: "#4c0f24",
-    ring: "#ffd2da",
-    glow: "rgba(238,96,120,0.5)",
-    ink: "#fff4f6",
-  },
+  { from: "#b06cf2", to: "#3a1360", ring: "#e6c9ff", glow: "rgba(168,100,245,0.55)", ink: "#fdf7ff" },
+  { from: "#63d8f5", to: "#0b3b57", ring: "#cdf2ff", glow: "rgba(91,208,240,0.5)", ink: "#f2fdff" },
+  { from: "#f3d38a", to: "#5a3a10", ring: "#fff2ce", glow: "rgba(242,201,121,0.55)", ink: "#fffaf0" },
+  { from: "#f2798c", to: "#4c0f24", ring: "#ffd2da", glow: "rgba(238,96,120,0.5)", ink: "#fff4f6" },
 ];
 
 type Glyph = ComponentType<{ size?: number; strokeWidth?: number }>;
 
 const GLYPHS: Glyph[] = [
-  Spade,
-  Club,
-  Diamond,
-  Heart,
-  Crown,
-  Gem,
-  Trophy,
-  Zap,
-  Flame,
-  Skull,
-  Ghost,
-  Anchor,
-  Target,
-  Crosshair,
-  Wand2,
-  Sword,
-  Dice5,
-  Coins,
-  Star,
-  Moon,
-  Rabbit,
-  Bird,
-  Feather,
-  Waves,
+  Spade, Club, Diamond, Heart, Crown, Gem, Trophy, Zap, Flame, Skull, Ghost,
+  Anchor, Target, Crosshair, Wand2, Sword, Dice5, Coins, Star, Moon, Rabbit,
+  Bird, Feather, Waves,
 ];
 
 const GLYPH_NAMES = [
-  "Spade",
-  "Club",
-  "Diamond",
-  "Heart",
-  "Crown",
-  "Gem",
-  "Trophy",
-  "Bolt",
-  "Flame",
-  "Skull",
-  "Ghost",
-  "Anchor",
-  "Mark",
-  "Sight",
-  "Wand",
-  "Blade",
-  "Dice",
-  "Chips",
-  "Star",
-  "Moon",
-  "Hare",
-  "Bird",
-  "Quill",
-  "Tide",
+  "Spade", "Club", "Diamond", "Heart", "Crown", "Gem", "Trophy", "Bolt",
+  "Flame", "Skull", "Ghost", "Anchor", "Mark", "Sight", "Wand", "Blade",
+  "Dice", "Chips", "Star", "Moon", "Hare", "Bird", "Quill", "Tide",
 ];
 
 const PALETTE_NAMES = ["Violet", "Cyan", "Gold", "Crimson"];
 
-export interface AvatarPreset {
-  id: string;
-  glyph: Glyph;
-  palette: AvatarPalette;
-  name: string;
-}
-
-export const AVATARS: AvatarPreset[] = GLYPHS.flatMap((glyph, gi) =>
+/** The enamel marks issued before the club photographed its regulars. */
+export const LEGACY_AVATARS = GLYPHS.flatMap((glyph, gi) =>
   PALETTES.map((palette, pi) => ({
     id: `av-${String(gi + 1).padStart(2, "0")}-${pi + 1}`,
     glyph,
@@ -153,9 +77,66 @@ export const AVATARS: AvatarPreset[] = GLYPHS.flatMap((glyph, gi) =>
   })),
 );
 
+export interface AvatarPreset {
+  /** Stable id stored on the profile. */
+  id: string;
+  /** The face itself. */
+  src: string;
+  /** House nickname — also used as a suggested player name. */
+  name: string;
+  /** One line under the name. */
+  tag: string;
+}
+
+export const AVATARS: AvatarPreset[] = [
+  { id: "face-01", src: "/avatars/face-01.jpg", name: "Chalk Norris", tag: "Human · House veteran" },
+  { id: "face-02", src: "/avatars/face-02.jpg", name: "Cue Tang Clan", tag: "Human · Razor cut" },
+  { id: "face-03", src: "/avatars/face-03.jpg", name: "Sir Cuesalot", tag: "Human · Club owner" },
+  { id: "face-04", src: "/avatars/face-04.jpg", name: "Felt Cute", tag: "Human · Tuesday regular" },
+  { id: "face-05", src: "/avatars/face-05.jpg", name: "Ragnarack", tag: "Human · Norseman" },
+  { id: "face-06", src: "/avatars/face-06.jpg", name: "Silver Break", tag: "Human · Club elder" },
+  { id: "face-07", src: "/avatars/face-07.jpg", name: "Sultan of Spin", tag: "Human · Spin doctor" },
+  { id: "face-08", src: "/avatars/face-08.jpg", name: "Punk Pocket", tag: "Human · Wildcard" },
+  { id: "face-09", src: "/avatars/face-09.jpg", name: "Colonel Cue", tag: "Human · Southern charm" },
+  { id: "face-10", src: "/avatars/face-10.jpg", name: "Snowball", tag: "Human · Night owl" },
+  { id: "face-11", src: "/avatars/face-11.jpg", name: "Rusty Break", tag: "Robot · House maintenance" },
+  { id: "face-12", src: "/avatars/face-12.jpg", name: "Orbit Chalkov", tag: "Alien · Ringside regular" },
+  { id: "face-13", src: "/avatars/face-13.jpg", name: "Velvet Rackwell", tag: "Human · Lounge royalty" },
+];
+
+/** Suggested player names: pool puns first, the cast's nicknames after. */
+export const SUGGESTED_NAMES: string[] = [
+  "Rack Sparrow",
+  "Billiard Baggins",
+  "Cuepid Stunt",
+  "Snooker Loopy",
+  "Break Fiction",
+  "The Racketeer",
+  "Pocket Rocket",
+  "Chalky Balboa",
+  "Tip O'Neil",
+  "Masse Effect",
+  "Rackie Chan",
+  "Ball Dont Lie",
+  "Bank Shot Betty",
+  "Cushion Club",
+  "Eightball O'Clock",
+  "Felt Emoji",
+  "Breakneck Boris",
+  "Pot Luck",
+  "Stick Rick",
+  "Lucky Break",
+  "Chalk Talk",
+  "Rail Rider",
+  "Spin Cycle",
+  "The Cue Whisperer",
+  "Mister Masse",
+  "Two-Ball Terry",
+];
+
 export const DEFAULT_AVATAR = AVATARS[0].id;
 
-/** A stable badge for a name — used for the club's CPU opponents. */
+/** A stable face for a name — used for the club's CPU opponents. */
 export function avatarForName(name: string): string {
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) % 9973;
@@ -166,7 +147,23 @@ export function getAvatar(id: string | undefined): AvatarPreset {
   return AVATARS.find((item) => item.id === id) ?? AVATARS[0];
 }
 
-/** A circular, bevelled badge — used at 20px in lists and at 88px in the studio. */
+/** Resolve an old enamel id, so a v1 card keeps its mark. */
+export function getLegacyAvatar(id: string | undefined) {
+  return LEGACY_AVATARS.find((item) => item.id === id) ?? null;
+}
+
+/** A suggested name that is not the current one. */
+export function randomName(exclude?: string): string {
+  const pool = SUGGESTED_NAMES.filter((name) => name !== exclude);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+export function randomAvatarId(exclude?: string): string {
+  const pool = AVATARS.filter((item) => item.id !== exclude);
+  return pool[Math.floor(Math.random() * pool.length)].id;
+}
+
+/** A circular badge — 20px in lists, 46px in the match room, 96px in the studio. */
 export function AvatarBadge({
   avatarId,
   photo,
@@ -188,25 +185,39 @@ export function AvatarBadge({
       </span>
     );
   }
-  const avatar = getAvatar(avatarId);
-  const Glyph = avatar.glyph;
+
+  const legacy = getLegacyAvatar(avatarId);
+  if (legacy) {
+    const Glyph = legacy.glyph;
+    return (
+      <span
+        className={`avatar-badge ${className}`}
+        style={
+          {
+            width: size,
+            height: size,
+            "--av-from": legacy.palette.from,
+            "--av-to": legacy.palette.to,
+            "--av-ring": legacy.palette.ring,
+            "--av-glow": legacy.palette.glow,
+            "--av-ink": legacy.palette.ink,
+          } as React.CSSProperties
+        }
+        title={legacy.name}
+      >
+        <Glyph size={Math.round(size * 0.46)} strokeWidth={1.7} />
+      </span>
+    );
+  }
+
+  const face = getAvatar(avatarId);
   return (
     <span
-      className={`avatar-badge ${className}`}
-      style={
-        {
-          width: size,
-          height: size,
-          "--av-from": avatar.palette.from,
-          "--av-to": avatar.palette.to,
-          "--av-ring": avatar.palette.ring,
-          "--av-glow": avatar.palette.glow,
-          "--av-ink": avatar.palette.ink,
-        } as React.CSSProperties
-      }
-      title={avatar.name}
+      className={`avatar-badge avatar-face ${className}`}
+      style={{ width: size, height: size }}
+      title={face.name}
     >
-      <Glyph size={Math.round(size * 0.46)} strokeWidth={1.7} />
+      <img src={face.src} alt="" draggable={false} />
     </span>
   );
 }
