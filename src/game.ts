@@ -21,7 +21,7 @@ import {
 import type { Ball, Hit } from "./physics";
 import type { Difficulty } from "./arena";
 import { ballSprite } from "./ballRender";
-import { drawCue, renderTable, shadowSprite } from "./tableRender";
+import { drawCue, onClothMarkReady, renderTable, shadowSprite } from "./tableRender";
 import { CUES, TABLES } from "./shop";
 import type { CueSpec, TableSpec } from "./shop";
 import { sfx } from "./audio";
@@ -106,6 +106,7 @@ export class Game {
   private hits: Hit[] = [];
   private fx: { x: number; y: number; t: number; v: number }[] = [];
   private dead = false;
+  private stopMarkWatch: () => void = () => {};
   private inputEnabled = true;
   private cpuTimer = 0;
   private cpuPlanned = false;
@@ -130,6 +131,8 @@ export class Game {
     canvas.addEventListener("wheel", this.onWheel, { passive: false });
     canvas.addEventListener("contextmenu", this.onMenu);
     window.addEventListener("keydown", this.onKey);
+    // The cloth mark decodes after the first paint; repaint the table when it does.
+    this.stopMarkWatch = onClothMarkReady(() => this.resize());
     this.resize();
     this.announce();
     this.raf = requestAnimationFrame(this.frame);
@@ -194,6 +197,7 @@ export class Game {
 
   destroy() {
     this.dead = true;
+    this.stopMarkWatch();
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     const c = this.canvas;

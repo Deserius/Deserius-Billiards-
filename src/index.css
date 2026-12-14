@@ -8080,3 +8080,16 @@ kbd {
   border-radius: 3px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
+
+/* The house mark, printed into the preview table's cloth. */
+.table-visual-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46%;
+  height: auto;
+  transform: translate(-50%, -50%);
+  opacity: 0.4;
+  pointer-events: none;
+  user-select: none;
+}

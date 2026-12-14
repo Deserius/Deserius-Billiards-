@@ -68,7 +68,66 @@ const rgb = (c: [number, number, number], k = 1) =>
     Math.min(255, c[1] * k),
   )},${Math.round(Math.min(255, c[2] * k))})`;
 
+// ── Cloth mark ───────────────────────────────────────────────────────────────
+// The house mark is printed into the cloth, not pasted on it. It is keyed off
+// its black plate, drawn under the weave grain, blended into the felt's own
+// light and faded at the edges, so it reads as dye in the nap.
+const MARK_SRC = "/images/felt-mark.png";
+let clothMark: HTMLImageElement | null = null;
+let markRequested = false;
+const markWatchers = new Set<() => void>();
+
+/** Fires once the mark has decoded — the table layer has to be repainted then. */
+export function onClothMarkReady(fn: () => void) {
+  if (clothMark) {
+    fn();
+    return () => {};
+  }
+  markWatchers.add(fn);
+  return () => {
+    markWatchers.delete(fn);
+  };
+}
+
+function requestClothMark() {
+  if (clothMark || markRequested || typeof Image === "undefined") return;
+  markRequested = true;
+  const img = new Image();
+  img.decoding = "async";
+  img.onload = () => {
+    clothMark = img;
+    for (const fn of [...markWatchers]) fn();
+    markWatchers.clear();
+  };
+  img.onerror = () => {
+    markRequested = false;
+  };
+  img.src = MARK_SRC;
+}
+
+function drawClothMark(g: G) {
+  const img = clothMark;
+  if (!img) return;
+  const w = TB.w * 0.4;
+  const h = (w * img.height) / img.width;
+  const x = MID_X - w / 2;
+  const y = MID_Y - h / 2;
+  g.save();
+  g.beginPath();
+  g.rect(IX, IY, IW, IH);
+  g.clip();
+  g.globalAlpha = 0.52;
+  g.drawImage(img, x, y, w, h);
+  // A whisper of multiply seats the ink into the nap instead of floating on it.
+  g.globalCompositeOperation = "multiply";
+  g.globalAlpha = 0.16;
+  g.drawImage(img, x, y, w, h);
+  g.restore();
+}
+
 // g must already be scaled by s (device pixels per logical pixel).
+requestClothMark();
+
 export function renderTable(g: G, s: number, palette: TablePalette = HOUSE_PALETTE) {
   let seed = 1337;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -198,6 +257,7 @@ export function renderTable(g: G, s: number, palette: TablePalette = HOUSE_PALET
   });
   g.fillStyle = felt;
   g.fillRect(IX, IY, IW, IH);
+  drawClothMark(g);
   const nc = document.createElement("canvas");
   nc.width = nc.height = 256;
   const ng = nc.getContext("2d")!;

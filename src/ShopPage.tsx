@@ -87,6 +87,14 @@ function TableVisual({ table }: { table: TableSpec }) {
           boxShadow: `inset 0 0 0 5px ${table.palette.cushion[0]}, inset 0 0 22px rgba(0, 0, 0, 0.55)`,
         }}
       >
+        <img
+          className="table-visual-mark"
+          src="/images/felt-mark.png"
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          draggable={false}
+        />
         <i className="table-visual-grain" />
         <i className="table-visual-line" />
         <i className="table-visual-spot" />
