@@ -220,7 +220,7 @@ export default function ShopPage({
         </button>
       </div>
 
-      {tab === "cues" ? (
+      {tab === "cues" && (
         <div className="shop-grid">
           {CUES.map((cue) => {
             const owned = profile.inventory.cues.includes(cue.id);
@@ -291,7 +291,9 @@ export default function ShopPage({
             );
           })}
         </div>
-      ) : (
+      )}
+
+      {tab === "tables" && (
         <div className="shop-grid">
           {TABLES.map((table) => {
             const owned = profile.inventory.tables.includes(table.id);
