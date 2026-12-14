@@ -102,6 +102,16 @@ export const AVATARS: AvatarPreset[] = [
   { id: "face-11", src: "/avatars/face-11.jpg", name: "Rusty Break", tag: "Robot · House maintenance" },
   { id: "face-12", src: "/avatars/face-12.jpg", name: "Orbit Chalkov", tag: "Alien · Ringside regular" },
   { id: "face-13", src: "/avatars/face-13.jpg", name: "Velvet Rackwell", tag: "Human · Lounge royalty" },
+  { id: "face-14", src: "/avatars/face-14.jpg", name: "Silk Cushion", tag: "Human · Silk Road regular" },
+  { id: "face-15", src: "/avatars/face-15.jpg", name: "Panama Pot", tag: "Human · Hat and hustle" },
+  { id: "face-16", src: "/avatars/face-16.jpg", name: "Seoul Cue", tag: "Human · Late-night stylist" },
+  { id: "face-17", src: "/avatars/face-17.jpg", name: "Chalk Dust", tag: "Human · Big break energy" },
+  { id: "face-18", src: "/avatars/face-18.jpg", name: "Tweed Break", tag: "Human · Corner-table veteran" },
+  { id: "face-19", src: "/avatars/face-19.jpg", name: "Silver Tip", tag: "Human · Quiet assassin" },
+  { id: "face-20", src: "/avatars/face-20.jpg", name: "Chrome Shot", tag: "Cyborg · Built for angles" },
+  { id: "face-21", src: "/avatars/face-21.jpg", name: "Reptile Rack", tag: "Alien · Cold-blooded potter" },
+  { id: "face-22", src: "/avatars/face-22.jpg", name: "Ice Break", tag: "Human · Arctic circle" },
+  { id: "face-23", src: "/avatars/face-23.jpg", name: "Emerald Eight", tag: "Human · Felt royalty" },
 ];
 
 /** Suggested player names: pool puns first, the cast's nicknames after. */
