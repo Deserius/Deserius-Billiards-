@@ -66,6 +66,53 @@ function Player({
   opponent?: boolean;
   avatar?: ReactNode;
 }) {
+  const variant = hud?.variant ?? "eight";
+  if (variant === "nine")
+    return (
+      <div
+        className={`match-player ${opponent ? "opponent" : ""} ${
+          hud?.turn === index && hud.phase !== "over" ? "is-active" : ""
+        }`}
+      >
+        <div className={`player-avatar ${opponent ? "avatar-opponent" : ""}`}>
+          {avatar ?? name.slice(0, 1).toUpperCase()}
+        </div>
+        <div className="player-info">
+          <div className="player-name">
+            {name} {hud?.turn === index && hud.phase !== "over" && <span className="turn-dot" />}
+          </div>
+          <div className="player-group">
+            {hud?.phase === "over"
+              ? "RACK OVER"
+              : hud?.lowest
+                ? `ON THE ${hud.lowest}-BALL`
+                : "ON THE NINE"}
+          </div>
+          <div className="player-balls">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => (
+              <MiniBall key={id} id={id} gone={hud?.potted.includes(id)} />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  if (variant === "speed")
+    return (
+      <div className={`match-player ${opponent ? "opponent" : ""} is-active`}>
+        <div className={`player-avatar ${opponent ? "avatar-opponent" : ""}`}>
+          {avatar ?? name.slice(0, 1).toUpperCase()}
+        </div>
+        <div className="player-info">
+          <div className="player-name">{name}</div>
+          <div className="player-group">THE CLOCK IS RUNNING</div>
+          <div className="player-balls">
+            <span className="unassigned">
+              {hud?.remaining ?? 15} balls on the table
+            </span>
+          </div>
+        </div>
+      </div>
+    );
   const group = hud?.groups[index];
   const ids = group === "solids" ? SOLIDS : group === "stripes" ? STRIPES : [];
   const active = hud?.turn === index && hud.phase !== "over";
@@ -186,6 +233,8 @@ interface Props {
   onLeave: () => void;
   onContinue: () => void;
   onCloseResult: () => void;
+  /** Fastest speed-pool clearance on the profile, for the solo tile. */
+  speedBest?: number;
 }
 
 export default function GameRoom({
@@ -199,6 +248,7 @@ export default function GameRoom({
   onLeave,
   onContinue,
   onCloseResult,
+  speedBest = 0,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const coarsePointer =
@@ -209,10 +259,7 @@ export default function GameRoom({
   const settled = useRef(false);
   const solo = match.mode === "speed";
   const variant = match.variant ?? "eight";
-  const soloBest =
-    typeof window === "undefined"
-      ? 0
-      : Number(localStorage.getItem("deserius-speed-best") ?? 0);
+  const soloBest = speedBest;
   const clockStart = useRef<number | null>(null);
   const finalTime = useRef(0);
   const [clock, setClock] = useState(0);
@@ -600,9 +647,15 @@ export default function GameRoom({
               <span>8</span>
             </div>
             <div className="dialog-kicker">
-              {result.won
-                ? "A SHOT WORTH REMEMBERING"
-                : "THE TABLE WILL BE WAITING"}
+              {match.mode === "circuit"
+                ? result.won
+                  ? "THE DRAW MOVES ON"
+                  : "THAT IS THE CITY"
+                : match.mode === "speed"
+                  ? "THE CLOCK HAS STOPPED"
+                  : result.won
+                    ? "A SHOT WORTH REMEMBERING"
+                    : "THE TABLE WILL BE WAITING"}
             </div>
             <h2 id="result-title">{result.title}</h2>
             <p>{result.description}</p>

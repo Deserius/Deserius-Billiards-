@@ -1574,6 +1574,7 @@ export default function App() {
         key={match.id}
         match={match}
         result={result}
+        speedBest={profile.speed?.times?.[0]?.ms ?? 0}
         playerName={profile.account.name}
         playerAvatar={
           <AvatarBadge

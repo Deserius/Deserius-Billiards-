@@ -827,7 +827,7 @@ const PANELS: Record<HelpSection, ReactNode> = {
           </Feature>
         </div>
         <Note>
-          Losing in the round of eight pays nothing and does not unlock anything.
+          Losing before the semi-finals pays nothing and does not unlock anything.
           You can replay a finished city any time to chase its ring.
         </Note>
       </Block>
