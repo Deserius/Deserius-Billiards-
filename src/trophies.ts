@@ -72,6 +72,9 @@ const REWARDS: Record<string, TrophyReward> = {
   "cue-collector": { kind: "chips", amount: 1000 },
   "table-collector": { kind: "chips", amount: 2000 },
   sovereign: { kind: "chips", amount: 12000 },
+  "circuit-passport": { kind: "entry", amount: 3 },
+  "circuit-rings": { kind: "cue", cueId: "cue-sovereign" },
+  "circuit-grand": { kind: "chips", amount: 50000 },
 };
 
 const BLUEPRINTS: TrophyBlueprint[] = [
@@ -312,6 +315,36 @@ const BLUEPRINTS: TrophyBlueprint[] = [
     icon: "crown",
     progress: (p) => (p.inventory.cues.includes("cue-sovereign") ? 1 : 0),
     goal: 1,
+  },
+  {
+    id: "circuit-passport",
+    name: "Stamped",
+    blurb: "Finish in the top three in three Circuit cities.",
+    tier: "gold",
+    icon: "star",
+    progress: (p) => p.circuit.cleared.length,
+    goal: 3,
+    unit: "cities",
+  },
+  {
+    id: "circuit-rings",
+    name: "Ring Bearer",
+    blurb: "Win three Circuit rings.",
+    tier: "platinum",
+    icon: "gem",
+    progress: (p) => p.circuit.rings.length,
+    goal: 3,
+    unit: "rings",
+  },
+  {
+    id: "circuit-grand",
+    name: "The Grand Tour",
+    blurb: "Clear all six cities of the World Circuit.",
+    tier: "platinum",
+    icon: "crown",
+    progress: (p) => p.circuit.cleared.length,
+    goal: 6,
+    unit: "cities",
   },
 ];
 

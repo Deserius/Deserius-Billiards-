@@ -1,7 +1,18 @@
 import { CUES, DEFAULT_CUE_ID, DEFAULT_TABLE_ID, TABLES } from "./shop";
+import {
+  EMPTY_CIRCUIT,
+  STOPS,
+  advanceRun,
+  applyFinish,
+  farewell,
+  finishFor,
+  roundLabel,
+  stopById,
+} from "./circuit";
+import type { CircuitProgress, CircuitRun } from "./circuit";
 
 export type Difficulty = "rookie" | "pro" | "expert";
-export type MatchMode = "cpu" | "local" | "tournament";
+export type MatchMode = "cpu" | "local" | "tournament" | "circuit";
 export type TournamentId = "violet" | "midnight" | "diamond";
 
 export interface MatchConfig {
@@ -12,6 +23,8 @@ export interface MatchConfig {
   stake: number;
   tournamentRound?: "semifinal" | "final";
   tournamentName?: string;
+  /** Set for circuit ties: the city and the round being played. */
+  circuit?: { stopId: string; round: "quarter" | "semi" | "final" };
 }
 
 export interface MatchResult {
@@ -21,6 +34,9 @@ export interface MatchResult {
   payout: number;
   ratingChange: number;
   nextRound: boolean;
+  /** Overrides for the result dialog's buttons, so a semi-final is not "the final". */
+  nextLabel?: string;
+  nextHint?: string;
 }
 
 export interface Tournament {
@@ -139,6 +155,10 @@ export interface Profile {
   /** Tournament entries won from the trophy cabinet, spent before chips. */
   freeEntries: number;
   tournament: ActiveTournament | null;
+  /** World Circuit: cleared stops, rings and best finishes. */
+  circuit: CircuitProgress;
+  /** The circuit tie in progress, if any. */
+  circuitRun: CircuitRun | null;
   account: Account;
   inventory: Inventory;
   equipped: { cue: string; table: string };
@@ -177,6 +197,8 @@ export const INITIAL_PROFILE: Profile = {
   pendingStake: 0,
   freeEntries: 0,
   tournament: null,
+  circuit: { ...EMPTY_CIRCUIT },
+  circuitRun: null,
   account: { ...EMPTY_ACCOUNT },
   inventory: { cues: [DEFAULT_CUE_ID], tables: [DEFAULT_TABLE_ID] },
   equipped: { cue: DEFAULT_CUE_ID, table: DEFAULT_TABLE_ID },
@@ -277,6 +299,8 @@ export function sanitizeProfile(raw: unknown): Profile {
     }));
 
   const tournament = parseTournament(data.tournament);
+  const circuit = parseCircuit(data.circuit);
+  const circuitRun = parseCircuitRun(data.circuitRun);
   const pendingStake = num(data.pendingStake, 0);
 
   return {
@@ -290,6 +314,8 @@ export function sanitizeProfile(raw: unknown): Profile {
     // A reloaded one-off match is cancelled and its unsettled stake is returned.
     pendingStake: 0,
     tournament,
+    circuit,
+    circuitRun,
     account,
     inventory: { cues: ownedCues, tables: ownedTables },
     equipped: {
@@ -308,6 +334,40 @@ export function sanitizeProfile(raw: unknown): Profile {
       eventWins,
     },
     recent,
+  };
+}
+
+function parseCircuit(raw: unknown): CircuitProgress {
+  const data = (raw ?? {}) as Record<string, unknown>;
+  const ids = new Set(STOPS.map((stop) => stop.id));
+  const clean = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? [...new Set(value.filter((id): id is string => typeof id === "string" && ids.has(id)))]
+      : [];
+  const bestRaw = (data.best ?? {}) as Record<string, unknown>;
+  const best: Record<string, number> = {};
+  for (const [key, value] of Object.entries(bestRaw))
+    if (ids.has(key)) best[key] = num(value, 99, 99);
+  return { cleared: clean(data.cleared), rings: clean(data.rings), best };
+}
+
+function parseCircuitRun(raw: unknown): CircuitRun | null {
+  const data = raw as Partial<CircuitRun> | null | undefined;
+  if (!data || typeof data !== "object") return null;
+  const stop = stopById(String(data.stopId ?? ""));
+  if (!stop) return null;
+  const stage = data.stage === 1 ? 1 : data.stage === 2 ? 2 : 0;
+  if (typeof data.opponent !== "string" || !data.opponent) return null;
+  return {
+    stopId: stop.id,
+    stage,
+    opponent: str(data.opponent, "", 32),
+    semiOpponent: str(data.semiOpponent, stop.field[1], 32),
+    finalOpponent: str(data.finalOpponent, stop.field[3], 32),
+    beaten: Array.isArray(data.beaten)
+      ? data.beaten.filter((name): name is string => typeof name === "string").slice(0, 4)
+      : [],
+    startedAt: num(data.startedAt, Date.now()),
   };
 }
 
@@ -357,6 +417,9 @@ export function newTournament(tournament: Tournament): ActiveTournament {
   };
 }
 
+const friendlyFinish = (label: string) =>
+  label.startsWith("Into the") ? `Through to the ${label.slice(9)}` : label;
+
 export function formatChips(amount: number) {
   return amount.toLocaleString("en-US");
 }
@@ -400,6 +463,8 @@ export function settleProfile(
   next.rating = Math.max(0, current.rating + (won ? 35 : -10));
   let payout = 0;
   let nextRound = false;
+  let resultLabel: string | undefined;
+  let resultHint: string | undefined;
   let title = won ? "A beautiful win." : "A game well played.";
   let description = forfeited
     ? "The match was forfeited."
@@ -438,6 +503,49 @@ export function settleProfile(
       }
       next.tournament = null;
     }
+  } else if (match.mode === "circuit") {
+    const stop = stopById(current.circuitRun?.stopId ?? match.circuit?.stopId);
+    const run = current.circuitRun;
+    if (stop && run) {
+      const finish = finishFor(stop, run, won);
+      const advanced = advanceRun(run, won);
+      payout = finish.payout;
+      next.circuitRun = advanced;
+      if (!advanced) {
+        // The run is over: bank the finish, the ring and the stamp.
+        next.circuit = applyFinish(next.circuit, stop, finish);
+        if (finish.ring) {
+          next.titles += 1;
+          next.stats = {
+            ...next.stats,
+            finals: next.stats.finals + 1,
+            eventWins: {
+              ...next.stats.eventWins,
+              [stop.id]: (next.stats.eventWins[stop.id] ?? 0) + 1,
+            },
+          };
+        }
+      }
+      title = finish.ring
+        ? `Champion of ${stop.city}.`
+        : advanced
+          ? friendlyFinish(finish.label) + "."
+          : finish.placement === 2
+            ? `Runner-up in ${stop.city}.`
+            : finish.placement === 3
+              ? `Third in ${stop.city}.`
+              : "Out in the round of eight.";
+      description = `${farewell(stop, finish, won)}${
+        finish.advances
+          ? " Top three is a stamped page — the next city is open."
+          : " Only a top-three finish opens the next city."
+      }`;
+      if (advanced) {
+        nextRound = true;
+        resultLabel = `PLAY THE ${roundLabel(advanced.stage).toUpperCase()}`;
+        resultHint = "BACK TO THE CIRCUIT";
+      }
+    }
   } else if (match.mode !== "tournament" && won) payout = match.stake * 2;
   next.balance += payout;
   if (payout > 0)
@@ -451,6 +559,8 @@ export function settleProfile(
       payout,
       ratingChange: next.rating - current.rating,
       nextRound,
+      nextLabel: resultLabel,
+      nextHint: resultHint,
     },
   };
 }

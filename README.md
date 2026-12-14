@@ -21,6 +21,7 @@ Run `npm run build` to create the production assets in `dist/`, and `npm run pre
 - Your club card (name, badge or uploaded photograph, motto) is created on first run and can be edited from the top-bar avatar or the profile page.
 - The pro shop sells cues (power / touch / sight) and tables (cloth speed / pocket cut / palette). Both are equipped immediately and are used by the match renderer and physics. The CPU always plays a house cue.
 - Club Rankings and the Trophy Room are derived from your record; trophies are awarded as soon as their conditions are met.
+- The World Circuit is six eight-player knockouts around the world (Las Vegas, London, Tokyo, Marrakech, Reykjavík, Monte Carlo). Each city has its own buy-in, purse, director, ring and tournament table. Finishing in the top three stamps the passport and opens the next city; winning the city takes the ring.
 - The Hustler Anomalies house mark is printed into the middle of every table cloth: `public/images/felt-mark.png` is keyed off its black plate, drawn under the weave grain and blended into the felt so it reads as ink in the nap rather than a sticker.
 - If a one-off match is interrupted by a reload, its unsettled stake is returned. An interrupted tournament round can be restarted from the tournament screen.
 

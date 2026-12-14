@@ -15,6 +15,10 @@ type SampleName =
   | "ball-hit-2"
   | "ball-hit-3"
   | "ball-hit-4"
+  | "ball-hit-5"
+  | "ball-hit-6"
+  | "ball-hit-7"
+  | "ball-hit-8"
   | "cushion"
   | "pocket"
   | "cue-strike"
@@ -25,6 +29,10 @@ const SAMPLE_NAMES: SampleName[] = [
   "ball-hit-2",
   "ball-hit-3",
   "ball-hit-4",
+  "ball-hit-5",
+  "ball-hit-6",
+  "ball-hit-7",
+  "ball-hit-8",
   "cushion",
   "pocket",
   "cue-strike",
@@ -239,11 +247,18 @@ function noise(
   source.stop(now + duration + 0.02);
 }
 
+// Eight takes of the same phenolic click, recorded-style: a hard, glassy snap
+// with a 10 ms body and almost nothing after it. Variants differ by a few
+// percent in pitch and in where the second micro-contact lands.
 const BALL_VOICES: SampleName[] = [
   "ball-hit-1",
   "ball-hit-2",
   "ball-hit-3",
   "ball-hit-4",
+  "ball-hit-5",
+  "ball-hit-6",
+  "ball-hit-7",
+  "ball-hit-8",
 ];
 
 export const sfx = {
@@ -262,29 +277,35 @@ export const sfx = {
     // Only spin the context back up once a gesture has unlocked audio.
     if (value && armed) this.unlock();
   },
-  /** Ball on ball. `v` is 0..1 impact strength. */
-  hit(v: number) {
+  /**
+   * Ball on ball. `v` is 0..1 impact strength, `pan` places it across the table.
+   * A soft roll is a dull, short tick; a break is a bright crack with a little
+   * rubbery body under it.
+   */
+  hit(v: number, pan?: number) {
     const strength = clamp(v, 0, 1);
-    if (strength < 0.02) return;
+    if (strength < 0.015) return;
     const voice = BALL_VOICES[Math.floor(Math.random() * BALL_VOICES.length)];
     const played = playSample(voice, {
       key: "hit",
-      gap: 0.009,
-      gain: 0.12 + 0.6 * Math.pow(strength, 0.68),
-      // Harder collisions are both louder and brighter; soft ones dull down.
-      rate: rand(0.94, 1.06) * (0.96 + 0.1 * strength),
-      tone: 2600 + 12000 * Math.pow(strength, 0.8),
-      pan: rand(-0.3, 0.3),
+      gap: 0.007,
+      // Steep curve: light taps stay out of the way, hard hits really crack.
+      gain: 0.08 + 0.72 * Math.pow(strength, 0.9),
+      // Pitch drifts a little with force, the way real balls brighten.
+      rate: rand(0.965, 1.035) * (0.97 + 0.075 * strength),
+      // Only the very soft contacts lose their top end.
+      tone: 5200 + 9800 * Math.pow(strength, 0.55),
+      pan: pan === undefined ? rand(-0.28, 0.28) : clamp(pan, -1, 1),
     });
     if (!played) {
       tone(
-        2300 + 900 * strength,
-        1500,
-        0.035,
-        0.05 + 0.3 * strength,
+        2500 + 1200 * strength,
+        1900,
+        0.028,
+        0.05 + 0.32 * strength,
         "triangle",
       );
-      noise(0.03, 0.04 + 0.24 * strength, 3200, "highpass");
+      noise(0.022, 0.05 + 0.3 * strength, 3600, "highpass");
     }
   },
   /** Cushion contact. */

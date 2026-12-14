@@ -13,6 +13,7 @@ import {
   Home,
   LockKeyhole,
   Menu,
+  Plane,
   Play,
   Sparkles,
   Store,
@@ -36,6 +37,7 @@ import ShopPage from "./ShopPage";
 import LeaderboardPage from "./LeaderboardPage";
 import TrophyRoomPage from "./TrophyRoomPage";
 import ProfilePage from "./ProfilePage";
+import CircuitPage from "./CircuitPage";
 import { AvatarBadge } from "./avatars";
 import { sfx } from "./audio";
 import {
@@ -59,10 +61,13 @@ import type {
 } from "./arena";
 import { CUES, TABLES, getCue, getTable } from "./shop";
 import { grantTrophies, TROPHIES } from "./trophies";
+import { newRun, roundLabel, stopById } from "./circuit";
+import type { CircuitRun, CircuitStop } from "./circuit";
 import { profileRepository } from "./services";
 
 type Page =
   | "lounge"
+  | "circuit"
   | "tournaments"
   | "leagues"
   | "shop"
@@ -75,6 +80,7 @@ const TROPHY_TOTAL = TROPHIES.length;
 
 const PAGE_LABELS: Record<Page, string> = {
   lounge: "THE LOUNGE",
+  circuit: "THE WORLD CIRCUIT",
   tournaments: "TOURNAMENTS",
   leagues: "MY LEAGUE",
   shop: "THE PRO SHOP",
@@ -161,6 +167,14 @@ function Sidebar({
         >
           <Trophy size={18} />
           <span>Tournaments</span>
+          <ChevronRight size={14} className="nav-arrow" />
+        </button>
+        <button
+          className={page === "circuit" ? "active" : ""}
+          onClick={() => go("circuit")}
+        >
+          <Plane size={18} />
+          <span>The World Circuit</span>
           <ChevronRight size={14} className="nav-arrow" />
         </button>
         <button
@@ -1219,6 +1233,49 @@ export default function App() {
     });
     launchTournamentRound(active, tournament);
   };
+  const launchCircuitRound = (run: CircuitRun) => {
+    const stop = stopById(run.stopId);
+    if (!stop) return;
+    setResult(null);
+    setMatch({
+      id: matchId(),
+      mode: "circuit",
+      opponent: run.opponent,
+      difficulty: stop.difficulty,
+      stake: 0,
+      tournamentName: `${stop.city} · ${stop.name}`,
+      circuit: {
+        stopId: stop.id,
+        round: run.stage === 0 ? "quarter" : run.stage === 1 ? "semi" : "final",
+      },
+    });
+  };
+  const enterCircuit = (stop: CircuitStop) => {
+    const current = profileRef.current;
+    if (current.circuitRun) return;
+    if (current.balance < stop.entry) {
+      setToast(`The ${stop.city} buy-in is ${stop.entry.toLocaleString("en-US")} chips.`);
+      return;
+    }
+    const run = newRun(stop);
+    commit(
+      {
+        ...current,
+        balance: current.balance - stop.entry,
+        circuitRun: run,
+        stats: {
+          ...current.stats,
+          tournamentsEntered: current.stats.tournamentsEntered + 1,
+        },
+      },
+      `${stop.city} buy-in paid. ${roundLabel(0)} against ${run.opponent}.`,
+    );
+    launchCircuitRound(run);
+  };
+  const resumeCircuit = () => {
+    const run = profileRef.current.circuitRun;
+    if (run) launchCircuitRound(run);
+  };
   const settleMatch = (won: boolean, ballsPotted = 0, forfeited = false) => {
     if (!match) return;
     const settled = settleProfile(profileRef.current, match, won, forfeited, {
@@ -1228,18 +1285,23 @@ export default function App() {
     commit(settled.profile);
     setResult(settled.result);
   };
+  const pageAfterMatch = () => {
+    if (match?.mode === "tournament") return "tournaments" as const;
+    if (match?.mode === "circuit") return "circuit" as const;
+    return "lounge" as const;
+  };
   const closeResult = () => {
-    const wasTournament = match?.mode === "tournament";
+    const back = pageAfterMatch();
     setMatch(null);
     setResult(null);
-    setPage(wasTournament ? "tournaments" : "lounge");
+    setPage(back);
   };
   const forfeit = () => {
-    const wasTournament = match?.mode === "tournament";
+    const back = pageAfterMatch();
     settleMatch(false, 0, true);
     setMatch(null);
     setResult(null);
-    setPage(wasTournament ? "tournaments" : "lounge");
+    setPage(back);
     setToast("Match forfeited. Your profile has been updated.");
   };
   const claimBonus = () => {
@@ -1291,11 +1353,20 @@ export default function App() {
           />
         }
         cue={getCue(profile.equipped.cue)}
-        table={getTable(profile.equipped.table)}
+        table={
+          match.circuit
+            ? (stopById(match.circuit.stopId)?.table ?? getTable(profile.equipped.table))
+            : getTable(profile.equipped.table)
+        }
         onComplete={(won, ballsPotted) => settleMatch(won, ballsPotted)}
         onLeave={forfeit}
         onCloseResult={closeResult}
         onContinue={() => {
+          const run = profileRef.current.circuitRun;
+          if (run) {
+            launchCircuitRound(run);
+            return;
+          }
           const active = profileRef.current.tournament;
           const event = TOURNAMENTS.find((item) => item.id === active?.id);
           if (active && event) launchTournamentRound(active, event);
@@ -1337,6 +1408,12 @@ export default function App() {
               onShop={() => setPage("shop")}
               onTrophies={() => setPage("trophies")}
               profile={profile}
+            />
+          ) : page === "circuit" ? (
+            <CircuitPage
+              profile={profile}
+              onStart={enterCircuit}
+              onResume={resumeCircuit}
             />
           ) : page === "tournaments" ? (
             <TournamentPage

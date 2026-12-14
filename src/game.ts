@@ -5,6 +5,7 @@ import {
   FOOT_X,
   HEAD_X,
   MAX_SPEED,
+  MID_X,
   MID_Y,
   POCKETS,
   R,
@@ -59,6 +60,8 @@ const TAU = Math.PI * 2;
 const groupOf = (id: number): Group =>
   id >= 1 && id <= 7 ? "solids" : id >= 9 ? "stripes" : null;
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+/** Shortest signed way round the circle, so aim never takes the long way. */
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Game {
   private canvas: HTMLCanvasElement;
@@ -79,6 +82,7 @@ export class Game {
   private note = "";
   private isBreak = true;
   private aim = 0; // direction the cue ball will travel (cue ball -> pointer)
+  private aimTarget = 0; // where the pointer wants the aim to be
   private power = 0.6;
   private spinX = 0;
   private spinY = 0;
@@ -244,7 +248,14 @@ export class Game {
     const c = this.balls[0],
       dx = this.mouse.x - c.x,
       dy = this.mouse.y - c.y;
-    if (dx * dx + dy * dy > 0.0001) this.aim = Math.atan2(dy, dx);
+    const d2 = dx * dx + dy * dy;
+    // Right on top of the cue ball the angle is noise: keep the last good one.
+    if (d2 < (R * 2.4) * (R * 2.4)) return;
+    const next = Math.atan2(dy, dx);
+    // A flick right across the table should rotate, not swing. Only a jump of
+    // more than a half-turn is treated as a new aim from scratch.
+    if (Math.abs(wrapAngle(next - this.aimTarget)) > 2.6) this.aim = next;
+    this.aimTarget = next;
   }
 
   private track() {
@@ -325,6 +336,7 @@ export class Game {
       e.preventDefault();
       this.aim +=
         (e.code === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 0.002 : 0.012);
+      this.aimTarget = this.aim;
     } else if (e.code === "ArrowUp" || e.code === "ArrowDown") {
       e.preventDefault();
       this.setPower(this.power + (e.code === "ArrowUp" ? 0.02 : -0.02));
@@ -465,7 +477,11 @@ export class Game {
     if (h.kind === 0) {
       if (this.shot.first < 0 && (h.a === 0 || h.b === 0))
         this.shot.first = h.a === 0 ? h.b : h.a;
-      if (h.v > 25) sfx.hit(Math.min(1, h.v / 900));
+      if (h.v > 18)
+        sfx.hit(
+          Math.min(1, h.v / 900),
+          ((h.x - MID_X) / (TB.w / 2)) * 0.55,
+        );
       if (h.v > 220)
         this.fx.push({ x: h.x, y: h.y, t: 0, v: Math.min(1, h.v / 1400) });
     } else if (h.kind === 1) {
@@ -556,6 +572,14 @@ export class Game {
 
   private update(dt: number) {
     this.time += dt;
+    // The cue eases onto the pointer instead of snapping to it. Long, slow
+    // strokes feel like a hand on the stick; a fast flick still lands at once.
+    if (this.phase === "aim" && this.inputEnabled && !this.cpuTurn) {
+      const delta = wrapAngle(this.aimTarget - this.aim);
+      const k = 1 - Math.exp(-dt / 0.032);
+      this.aim += delta * k;
+      if (Math.abs(delta) < 0.0004) this.aim = this.aimTarget;
+    }
     if (this.phase === "strike") {
       this.strikeT += dt;
       if (this.strikeT >= STRIKE) this.launch();
@@ -706,6 +730,7 @@ export class Game {
           ? 0.012
           : 0.026;
     this.aim = angle + (Math.random() * 2 - 1) * error;
+    this.aimTarget = this.aim;
     this.power = power;
     this.spinX = this.spinY = 0;
   }

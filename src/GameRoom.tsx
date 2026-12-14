@@ -21,6 +21,9 @@ import { AvatarBadge, avatarForName } from "./avatars";
 import type { MatchConfig, MatchResult } from "./arena";
 import type { CueSpec, TableSpec } from "./shop";
 
+const circuitRoundLabel = (round: "quarter" | "semi" | "final" | undefined) =>
+  round === "quarter" ? "ROUND OF EIGHT" : round === "semi" ? "SEMI-FINAL" : round === "final" ? "THE FINAL" : null;
+
 const SOLIDS = [1, 2, 3, 4, 5, 6, 7];
 const STRIPES = [9, 10, 11, 12, 13, 14, 15];
 
@@ -288,15 +291,17 @@ export default function GameRoom({
         </button>
         <div className="game-room-title">
           <span className="live-dot" />{" "}
-          {match.mode === "tournament"
+          {match.mode === "tournament" || match.mode === "circuit"
             ? match.tournamentName
             : "THE PRIVATE TABLE"}{" "}
           <span className="game-room-divider">/</span>{" "}
           {match.mode === "tournament"
             ? match.tournamentRound
-            : match.mode === "cpu"
-              ? "VS CPU"
-              : "LOCAL MATCH"}
+            : match.mode === "circuit"
+              ? circuitRoundLabel(match.circuit?.round)
+              : match.mode === "cpu"
+                ? "VS CPU"
+                : "LOCAL MATCH"}
         </div>
         <div className="game-top-actions">
           <button
@@ -324,13 +329,17 @@ export default function GameRoom({
               ? match.tournamentRound === "final"
                 ? "THE FINAL"
                 : "SEMIFINAL"
-              : "8 BALL POOL"}
+              : match.mode === "circuit"
+                ? (circuitRoundLabel(match.circuit?.round) ?? "CIRCUIT").toUpperCase()
+                : "8 BALL POOL"}
           </div>
           <div className="versus">VS</div>
           <div className="match-stake">
             {match.mode === "tournament"
               ? "TOURNAMENT"
-              : match.stake
+              : match.mode === "circuit"
+                ? "WORLD CIRCUIT"
+                : match.stake
                 ? `${formatChips(match.stake * 2)} CHIP POT`
                 : "FRIENDLY MATCH"}
           </div>
@@ -484,7 +493,9 @@ export default function GameRoom({
                 : ""}
               {match.mode === "tournament"
                 ? " and counts as a tournament loss"
-                : ""}
+                : match.mode === "circuit"
+                  ? " and ends your circuit run"
+                  : ""}
               .
             </p>
             <div className="dialog-actions">
@@ -548,12 +559,17 @@ export default function GameRoom({
               className="primary-button dialog-full-button"
               onClick={result.nextRound ? onContinue : onCloseResult}
             >
-              {result.nextRound ? "PLAY THE FINAL" : "BACK TO THE CLUB"}{" "}
+              {result.nextRound
+                ? (result.nextLabel ?? "PLAY THE FINAL")
+                : match.mode === "circuit"
+                  ? "BACK TO THE CIRCUIT"
+                  : "BACK TO THE CLUB"}{" "}
               <ArrowRight size={16} />
             </button>
             {result.nextRound && (
               <button className="result-secondary" onClick={onCloseResult}>
-                VIEW TOURNAMENT BRACKET
+                {result.nextHint ??
+                  (match.mode === "circuit" ? "BACK TO THE CIRCUIT" : "VIEW TOURNAMENT BRACKET")}
               </button>
             )}
           </div>

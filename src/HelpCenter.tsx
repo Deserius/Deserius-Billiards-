@@ -20,6 +20,8 @@ import {
   Medal,
   UserRound,
   Trophy,
+  Plane,
+  Ticket,
   UsersRound,
   X,
 } from "lucide-react";
@@ -79,6 +81,7 @@ export type HelpSection =
   | "rules"
   | "modes"
   | "tournaments"
+  | "circuit"
   | "leagues"
   | "account"
   | "shop"
@@ -156,6 +159,18 @@ const SECTIONS: {
       "Entry fees, four-player single elimination, semifinals, the final and what the trophy is worth.",
     keywords:
       "tournament event bracket semifinal final entry fee prize title four players knockout stage progression trophy",
+    },
+  {
+    id: "circuit",
+    label: "World Circuit",
+    short: "Circuit",
+    icon: <Plane size={16} />,
+    kicker: "SIX CITIES, ONE PASSPORT",
+    title: "The long way round.",
+    intro:
+      "Eight-player knockouts in six cities, a buy-in and a purse for each, rings for the winners and a passport that opens one door at a time.",
+    keywords:
+      "circuit world tour cities vegas london tokyo marrakech reykjavik monaco passport ring bracket knockout buy-in purse advance top three locked",
     },
   {
     id: "leagues",
@@ -684,6 +699,56 @@ const PANELS: Record<HelpSection, ReactNode> = {
           A tournament run in progress is remembered on your profile, so you can
           close the club and resume the same round later from the Tournaments page.
           Forfeiting a round records a loss and ends that run.
+        </p>
+      </Block>
+    </>
+  ),
+
+  circuit: (
+    <>
+      <Block title="How a city runs">
+        <p>
+          Each stop is an eight-player knockout: a round of eight, a semi-final
+          and a final. You play your own three matches; the rest of the bracket
+          plays itself. Finish in the top three and the city is stamped — that
+          stamp is what opens the next door on the passport.
+        </p>
+      </Block>
+      <Block title="The purse">
+        <div className="help-feature-grid">
+          <Feature icon={<Trophy size={15} />} title="Champion">
+            First place takes the winner's share and the city's ring.
+          </Feature>
+          <Feature icon={<Coins size={15} />} title="Runner-up">
+            Second pays roughly half the winner's share — and still advances.
+          </Feature>
+          <Feature icon={<Ticket size={15} />} title="Third place">
+            Losing a semi-final is a podium finish: your buy-in comes back and the
+            next city opens.
+          </Feature>
+        </div>
+        <Note>
+          Losing in the round of eight pays nothing and does not unlock anything.
+          You can replay a finished city any time to chase its ring.
+        </Note>
+      </Block>
+      <Block title="The six stops">
+        <p>
+          Las Vegas opens at 1,000 chips with 10,000 to the winner. London, Tokyo,
+          Marrakech, Reykjavík and Monte Carlo follow, each with a bigger buy-in, a
+          bigger purse, a harder field and its own tournament table — different
+          cloth, rails, cushions and pocket cut.
+        </p>
+        <p>
+          Every director has something to say at the door, and the ring is theirs
+          to hand over when you win the city.
+        </p>
+      </Block>
+      <Block title="Resuming">
+        <p>
+          A run in progress lives on your profile. Leave the table and the circuit
+          page shows the round, the opponent and everyone you have already beaten,
+          with a button back to the table.
         </p>
       </Block>
     </>
