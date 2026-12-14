@@ -1,6 +1,6 @@
 # Deserius Billiards
 
-A browser-based 8-ball lounge with a CPU opponent, same-device two-player matches, local tournaments, a local account with a club card, a pro shop of cues and tables that change the play, a club ladder, and a trophy cabinet.
+A browser-based pool club: eight-ball, nine-ball and solo speed pool, a CPU opponent, same-device two-player matches, local tournaments, a six-city World Circuit with persistent brackets and championship rings, a local account with a club card, a pro shop of cues, tables, power-ups and club perks, a club ladder, and a trophy cabinet.
 
 ## Run
 
@@ -19,9 +19,11 @@ Run `npm run build` to create the production assets in `dist/`, and `npm run pre
 - Match wagers and tournament entries use virtual play chips only. Chips have no cash value. A daily play-chip bonus is available once every 24 hours.
 - Tournament matches against the player use the game engine; the other CPU semifinal is simulated.
 - Your club card (name, badge or uploaded photograph, motto) is created on first run and can be edited from the top-bar avatar or the profile page.
-- The pro shop sells cues (power / touch / sight) and tables (cloth speed / pocket cut / palette). Both are equipped immediately and are used by the match renderer and physics. The CPU always plays a house cue.
+- The pro shop sells cues (power / touch / sight) and tables (cloth speed / pocket cut / palette), plus one-match power-ups and permanent club perks. Both are equipped immediately and are used by the match renderer and physics. The CPU always plays a house cue.
 - Club Rankings and the Trophy Room are derived from your record; trophies are awarded as soon as their conditions are met.
-- The World Circuit is six eight-player knockouts around the world (Las Vegas, London, Tokyo, Marrakech, Reykjavík, Monte Carlo). Each city has its own buy-in, purse, director, ring and tournament table. Finishing in the top three stamps the passport and opens the next city; winning the city takes the ring.
+- Three games on one table: eight-ball, nine-ball (lowest ball first, pot the nine to win) and solo speed pool (fifteen balls against the clock, top ten times kept on the device). Pick 8-ball or 9-ball in the match setup; speed pool is on the lounge.
+- The World Circuit is six twenty-player knockouts around the world (Las Vegas, London, Tokyo, Marrakech, Reykjavík, Monte Carlo). Each city has its own buy-in, purse, director, championship ring and tournament table, and the final is a best of three. The full bracket is saved with the profile, so a city can be left and resumed mid-draw. Finishing in the top three stamps the passport and opens the next city; winning the city takes the ring.
+- Every city opens with an invitation: a jet on final approach, the room coming up behind it, and a spoken welcome from the tournament director.
 - The Hustler Anomalies house mark is printed into the middle of every table cloth: `public/images/felt-mark.png` is keyed off its black plate, drawn under the weave grain and blended into the felt so it reads as ink in the nap rather than a sticker.
 - If a one-off match is interrupted by a reload, its unsettled stake is returned. An interrupted tournament round can be restarted from the tournament screen.
 

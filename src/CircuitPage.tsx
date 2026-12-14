@@ -22,6 +22,7 @@ import type { Profile } from "./arena";
 import { AvatarBadge } from "./avatars";
 import {
   STOPS,
+  YOU,
   currentStopIndex,
   hasCleared,
   hasRing,
@@ -30,7 +31,50 @@ import {
   stopById,
   stopIndex,
 } from "./circuit";
-import type { CircuitStop } from "./circuit";
+import type { CircuitRun, CircuitStop } from "./circuit";
+import Arrival from "./Arrival";
+
+/** The twenty-player draw, one column per round. */
+function BracketView({ run }: { run: CircuitRun }) {
+  return (
+    <div className="bracket-view" role="list" aria-label="Tournament draw">
+      {run.bracket.map((round, roundIndex) => (
+        <div className="bracket-round" key={`${round.key}-${roundIndex}`} role="listitem">
+          <div className="bracket-round-head">
+            <span>{round.label}</span>
+            {roundIndex === run.stage && <em>NOW</em>}
+            {round.key === "final" && <em className="is-best">BO3</em>}
+          </div>
+          <div className="bracket-matches">
+            {round.matches.map((match, index) => {
+              const live = roundIndex === run.stage && match.you;
+              return (
+                <div
+                  key={`${match.a}-${match.b}-${index}`}
+                  className={`bracket-match${match.you ? " is-you" : ""}${
+                    live ? " is-live" : ""
+                  }`}
+                >
+                  {[match.a, match.b].map((name) => (
+                    <span
+                      key={name}
+                      className={`bracket-name${
+                        match.winner === name ? " is-winner" : ""
+                      }${name === YOU ? " is-player" : ""}`}
+                    >
+                      {match.winner === name && <Check size={9} />}
+                      {name}
+                    </span>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function CircuitPage({
   profile,
@@ -42,6 +86,7 @@ export default function CircuitPage({
   onResume: () => void;
 }) {
   const [intro, setIntro] = useState<CircuitStop | null>(null);
+  const [arrival, setArrival] = useState<CircuitStop | null>(null);
   const progress = profile.circuit;
   const run = profile.circuitRun;
   const runStop = run ? stopById(run.stopId) : null;
@@ -57,9 +102,9 @@ export default function CircuitPage({
             Six cities. <em>One passport.</em>
           </h1>
           <p>
-            Eight players a city, three matches to the trophy. Finish in the top
-            three and the next stamp is yours. Win the city and you take the ring
-            home with the purse.
+            Twenty players a city, five rounds to the trophy and a best-of-three
+            final. Finish in the top three and the next stamp is yours. Win the
+            city and you take the ring home with the purse.
           </p>
         </div>
         <div className="passport">
@@ -98,28 +143,67 @@ export default function CircuitPage({
         </div>
       </div>
 
+      <section className="ring-shelf" aria-label="Ring shelf">
+        {STOPS.map((stop) => {
+          const won = hasRing(progress, stop.id);
+          const stamped = hasCleared(progress, stop.id);
+          return (
+            <figure
+              key={stop.id}
+              className={`ring-case${won ? " is-won" : ""}${stamped ? " is-stamped" : ""}`}
+              style={{ ["--ring-glow" as string]: stop.ring.stone }}
+            >
+              <div className="ring-case-photo">
+                <img src={stop.ring.image} alt={stop.ring.name} loading="lazy" />
+                {!won && (
+                  <span className="ring-case-lock">
+                    <Lock size={13} />
+                  </span>
+                )}
+              </div>
+              <figcaption>
+                <strong>{stop.ring.name}</strong>
+                <span>{stop.city}</span>
+              </figcaption>
+            </figure>
+          );
+        })}
+      </section>
+
       {run && runStop && (
         <section className="run-panel" aria-label="Circuit run in progress">
           <div className="run-panel-main">
+            <div className="run-panel-head">
+              <div>
             <span className="run-kicker">
-              <Plane size={12} /> IN PROGRESS · {runStop.city.toUpperCase()}
+              <Plane size={12} /> IN PROGRESS · {runStop.city.toUpperCase()} ·{" "}
+              {run.bracket.length} OF 5 ROUNDS DRAWN
             </span>
             <h2>
               {roundLabel(run.stage)} <em>vs {run.opponent}</em>
+              {run.bracket[run.stage]?.key === "final" && (
+                <span className="run-legs">
+                  {run.legs[0]}–{run.legs[1]}
+                </span>
+              )}
             </h2>
             <div className="run-steps">
-              {(["Round of eight", "Semi-final", "The final"] as const).map(
-                (label, index) => (
-                  <span
-                    key={label}
-                    className={`run-step ${index < run.stage ? "is-done" : ""} ${
-                      index === run.stage ? "is-now" : ""
-                    }`}
-                  >
-                    {index < run.stage ? <Check size={11} /> : null}
-                    {label}
-                  </span>
-                ),
+              {(["Round of 16", "Quarter-final", "Semi-final", "The final"] as const).map(
+                (label, index) => {
+                  const step = index + 1;
+                  const isFinal = step === 4;
+                  return (
+                    <span
+                      key={label}
+                      className={`run-step ${step < run.stage ? "is-done" : ""} ${
+                        step === run.stage ? "is-now" : ""
+                      }`}
+                    >
+                      {step < run.stage ? <Check size={11} /> : null}
+                      {isFinal && step === run.stage ? "The final · best of 3" : label}
+                    </span>
+                  );
+                },
               )}
             </div>
             {run.beaten.length > 0 && (
@@ -127,10 +211,13 @@ export default function CircuitPage({
                 Beaten so far: {run.beaten.join(" · ")}
               </span>
             )}
+              </div>
+              <button className="primary-button run-resume" onClick={onResume}>
+                RETURN TO THE TABLE <ArrowRight size={15} />
+              </button>
+            </div>
+            <BracketView run={run} />
           </div>
-          <button className="primary-button run-resume" onClick={onResume}>
-            RETURN TO THE TABLE <ArrowRight size={15} />
-          </button>
         </section>
       )}
 
@@ -162,6 +249,11 @@ export default function CircuitPage({
               </div>
 
               <div className="stop-body">
+                <div
+                  className="stop-art"
+                  style={{ backgroundImage: `url(${stop.art})` }}
+                  aria-hidden="true"
+                />
                 <header className="stop-head">
                   <div>
                     <span className="stop-place">
@@ -224,23 +316,25 @@ export default function CircuitPage({
                       </span>
                     </div>
                     <span className="purse-meta">
-                      <Ticket size={11} /> BUY-IN {formatChips(stop.entry)} · 3
-                      MATCHES · TOP 3 ADVANCES
+                      <Ticket size={11} /> BUY-IN {formatChips(stop.entry)} · 4
+                      MATCHES · FINAL BEST OF 3
                     </span>
                   </div>
                 </div>
 
                 <div className="stop-foot">
                   <span className="stop-ring">
-                    <i
-                      style={{
-                        background: `radial-gradient(circle at 32% 28%, #fff8e6, ${stop.ring.metal} 45%, #6b4a19 100%)`,
-                      }}
-                    >
-                      <b style={{ background: stop.ring.stone }} />
-                    </i>
+                    <img
+                      className={`ring-photo${ringWon ? " is-won" : ""}`}
+                      src={stop.ring.image}
+                      alt={stop.ring.name}
+                      loading="lazy"
+                    />
                     <span>
-                      <strong>{stop.ring.name}</strong>
+                      <strong>
+                        {stop.ring.name}
+                        {ringWon && <em className="ring-won-tag">ON YOUR FINGER</em>}
+                      </strong>
                       {stop.ring.line}
                     </span>
                   </span>
@@ -258,7 +352,7 @@ export default function CircuitPage({
                     <button
                       className={cleared ? "secondary-button" : "primary-button"}
                       disabled={!canPlay}
-                      onClick={() => setIntro(stop)}
+                      onClick={() => setArrival(stop)}
                       title={affordable ? undefined : "Not enough play chips"}
                     >
                       {cleared ? "PLAY IT AGAIN" : "ENTER THE CITY"}
@@ -289,6 +383,16 @@ export default function CircuitPage({
         </span>
       </div>
 
+      {arrival && (
+        <Arrival
+          stop={arrival}
+          onDone={() => {
+            setIntro(arrival);
+            setArrival(null);
+          }}
+        />
+      )}
+
       {intro && (
         <div className="modal-backdrop" role="presentation">
           <div
@@ -298,7 +402,15 @@ export default function CircuitPage({
             aria-labelledby="circuit-intro-title"
             style={{ ["--stop-accent" as string]: intro.accent }}
           >
-            <div className="circuit-intro-sky" style={{ background: `linear-gradient(160deg, ${intro.sky[0]}, ${intro.sky[1]})` }}>
+            <div
+              className="circuit-intro-sky"
+              style={{
+                backgroundColor: intro.sky[0],
+                backgroundImage: `linear-gradient(180deg, rgba(10,7,16,0.15), rgba(18,12,26,0.75)), url(${intro.art})`,
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+              }}
+            >
               <span className="circuit-intro-place">
                 {intro.city} · {intro.country}
               </span>

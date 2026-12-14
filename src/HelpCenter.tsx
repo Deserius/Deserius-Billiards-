@@ -22,6 +22,7 @@ import {
   Trophy,
   Plane,
   Ticket,
+  Timer,
   UsersRound,
   X,
 } from "lucide-react";
@@ -81,6 +82,8 @@ export type HelpSection =
   | "rules"
   | "modes"
   | "tournaments"
+  | "nineball"
+  | "speed"
   | "circuit"
   | "leagues"
   | "account"
@@ -159,6 +162,30 @@ const SECTIONS: {
       "Entry fees, four-player single elimination, semifinals, the final and what the trophy is worth.",
     keywords:
       "tournament event bracket semifinal final entry fee prize title four players knockout stage progression trophy",
+    },
+  {
+    id: "nineball",
+    label: "Nine-ball",
+    short: "9-ball",
+    icon: <CircleDot size={16} />,
+    kicker: "LOW BALL FIRST",
+    title: "Nine balls, one winner.",
+    intro:
+      "A diamond rack, the lowest ball first every time, and the nine-ball ends it. Pick it in the match setup whenever you want a faster, meaner game.",
+    keywords:
+      "nine ball 9-ball nineball rack diamond lowest ball push out golden break rules variant",
+    },
+  {
+    id: "speed",
+    label: "Speed pool",
+    short: "Speed",
+    icon: <Timer size={16} />,
+    kicker: "FIFTEEN BALLS, ONE CLOCK",
+    title: "How fast can you clear?",
+    intro:
+      "A solo run against the clock: break, then pot all fifteen balls in any order. Your ten fastest clearances are kept on the device.",
+    keywords:
+      "speed pool solo clock timer fastest time ladder top ten clearance record solo run",
     },
   {
     id: "circuit",
@@ -694,6 +721,20 @@ const PANELS: Record<HelpSection, ReactNode> = {
         />
       </Block>
 
+      <Block title="Power-ups and club perks">
+        <p>
+          The pro shop now runs four counters. Cues and tables are permanent
+          equipment. Power-ups are one-match consumables — chalk for power, a
+          sighting cane for a longer guide, a tip for cleaner spin, a guest pass
+          for a free tournament entry — and one of each in your bag is spent
+          automatically when a match starts.
+        </p>
+        <p>
+          The club counter sells permanent perks: a 10% cut of every payout, extra
+          sight on every table, and a doubled daily bonus.
+        </p>
+      </Block>
+
       <Block title="If you leave part-way">
         <p>
           A tournament run in progress is remembered on your profile, so you can
@@ -704,14 +745,72 @@ const PANELS: Record<HelpSection, ReactNode> = {
     </>
   ),
 
+  nineball: (
+    <>
+      <Block title="The rules we play">
+        <p>
+          Nine balls in a diamond, the one at the apex. You must strike the
+          lowest ball on the table first — hit anything else and it is a foul and
+          ball in hand. Any ball potted legally keeps you at the table.
+        </p>
+        <p>
+          Pot the nine and the rack is over. Pot it on a foul, or on the break,
+          and it goes back on the foot spot instead.
+        </p>
+      </Block>
+      <Block title="Choosing the game">
+        <p>
+          Open the match setup and pick 9-BALL under “The game”. Everything else
+          — the table, the cue, the CPU, the wager — works exactly as it does in
+          eight-ball.
+        </p>
+      </Block>
+    </>
+  ),
+
+  speed: (
+    <>
+      <Block title="The run">
+        <p>
+          Speed pool is solo: fifteen balls, no opponent, one clock. The clock
+          starts the moment you break and stops when the last ball drops. Pots in
+          any order are legal — chase clusters, take the easy ones, move.
+        </p>
+      </Block>
+      <Block title="Scratches and the ladder">
+        <p>
+          A scratch gives you ball in hand and costs you time, nothing else. Your
+          ten fastest cleared tables are saved on this device, fastest first, with
+          the date you set them.
+        </p>
+        <Note>
+          Abandoning a run records nothing. Close the club mid-run and the ladder
+          is untouched.
+        </Note>
+      </Block>
+    </>
+  ),
+
   circuit: (
     <>
       <Block title="How a city runs">
         <p>
-          Each stop is an eight-player knockout: a round of eight, a semi-final
-          and a final. You play your own three matches; the rest of the bracket
-          plays itself. Finish in the top three and the city is stamped — that
-          stamp is what opens the next door on the passport.
+          Each stop is a twenty-player knockout: four play-in ties happen before
+          you arrive, then a round of sixteen, a quarter-final, a semi-final and a
+          final. You play four matches; the rest of the draw plays itself.
+        </p>
+        <p>
+          The final is a best of three. Win two legs and the city, the purse and
+          the ring are yours; lose two and you are runner-up with the second
+          prize.
+        </p>
+      </Block>
+      <Block title="The draw is saved">
+        <p>
+          The whole bracket lives on your profile. Leave the table at any point
+          and the draw waits on the circuit page — the same round, the same
+          opponent, nothing forfeited. Finish in the top three and the city is
+          stamped; that stamp is what opens the next door on the passport.
         </p>
       </Block>
       <Block title="The purse">

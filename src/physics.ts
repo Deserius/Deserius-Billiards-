@@ -190,16 +190,39 @@ function makeBall(id: number, x: number, y: number): Ball {
 // 8 in the middle, a solid and a stripe on the back corners.
 const RACK = [1, 9, 2, 10, 8, 3, 11, 7, 12, 4, 5, 13, 6, 14, 15];
 
-export function createBalls(): Ball[] {
+/** Nine-ball rack: 1 at the apex, 9 in the middle of a diamond. */
+const NINE_RACK = [1, 2, 3, 4, 9, 5, 6, 7, 8];
+
+export type Variant = "eight" | "nine" | "speed";
+
+export function createBalls(variant: Variant = "eight"): Ball[] {
   const balls = [makeBall(0, HEAD_X, MID_Y)];
   const d = 2 * R + 0.05;
+  const gap = d * 0.8660254;
+  if (variant === "nine") {
+    // 1 on the foot spot, widening to three, then back to a single 9-ball tail.
+    const rows = [1, 2, 3, 2, 1];
+    let k = 0;
+    for (let row = 0; row < rows.length; row++) {
+      for (let i = 0; i < rows[row]; i++) {
+        balls.push(
+          makeBall(
+            NINE_RACK[k++],
+            FOOT_X + row * gap,
+            MID_Y + (i - (rows[row] - 1) / 2) * d,
+          ),
+        );
+      }
+    }
+    return balls.sort((p, q) => p.id - q.id);
+  }
   let k = 0;
   for (let row = 0; row < 5; row++) {
     for (let i = 0; i <= row; i++) {
       balls.push(
         makeBall(
           RACK[k++],
-          FOOT_X + row * d * 0.8660254,
+          FOOT_X + row * gap,
           MID_Y + (i - row / 2) * d,
         ),
       );

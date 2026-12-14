@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CircleHelp,
+  Clock,
   Crosshair,
   RotateCcw,
   Volume2,
@@ -16,13 +17,22 @@ import type { HelpSection } from "./HelpCenter";
 import type { Hud } from "./game";
 import { BALL_RGB } from "./ballRender";
 import { sfx } from "./audio";
+import { formatClock } from "./utils/time";
 import { formatChips } from "./arena";
 import { AvatarBadge, avatarForName } from "./avatars";
 import type { MatchConfig, MatchResult } from "./arena";
 import type { CueSpec, TableSpec } from "./shop";
 
-const circuitRoundLabel = (round: "quarter" | "semi" | "final" | undefined) =>
-  round === "quarter" ? "ROUND OF EIGHT" : round === "semi" ? "SEMI-FINAL" : round === "final" ? "THE FINAL" : null;
+const CIRCUIT_ROUNDS: Record<string, string> = {
+  playin: "PLAY-IN",
+  r16: "ROUND OF 16",
+  quarter: "QUARTER-FINAL",
+  semi: "SEMI-FINAL",
+  final: "THE FINAL",
+};
+
+const circuitRoundLabel = (round: string | undefined) =>
+  round ? (CIRCUIT_ROUNDS[round] ?? null) : null;
 
 const SOLIDS = [1, 2, 3, 4, 5, 6, 7];
 const STRIPES = [9, 10, 11, 12, 13, 14, 15];
@@ -172,7 +182,7 @@ interface Props {
   playerAvatar: ReactNode;
   cue: CueSpec;
   table: TableSpec;
-  onComplete: (won: boolean, ballsPotted: number) => void;
+  onComplete: (won: boolean, ballsPotted: number, timeMs: number) => void;
   onLeave: () => void;
   onContinue: () => void;
   onCloseResult: () => void;
@@ -197,6 +207,15 @@ export default function GameRoom({
   const gameRef = useRef<Game | null>(null);
   const completeRef = useRef(onComplete);
   const settled = useRef(false);
+  const solo = match.mode === "speed";
+  const variant = match.variant ?? "eight";
+  const soloBest =
+    typeof window === "undefined"
+      ? 0
+      : Number(localStorage.getItem("deserius-speed-best") ?? 0);
+  const clockStart = useRef<number | null>(null);
+  const finalTime = useRef(0);
+  const [clock, setClock] = useState(0);
   const [hud, setHud] = useState<Hud | null>(null);
   const [sound, setSound] = useState(() => {
     try {
@@ -231,16 +250,28 @@ export default function GameRoom({
       canvasRef.current,
       (next) => {
         setHud(next);
+        if (
+          solo &&
+          clockStart.current === null &&
+          (next.phase === "roll" || next.phase === "strike")
+        )
+          clockStart.current = Date.now();
         if (next.phase === "over" && !settled.current) {
           settled.current = true;
+          const ms =
+            solo && clockStart.current ? Date.now() - clockStart.current : 0;
+          finalTime.current = ms;
+          if (solo) setClock(ms);
           completeRef.current(
             next.winner === 0,
             next.potted.filter((id) => id !== 0).length,
+            ms,
           );
         }
       },
       {
-        cpu: match.mode !== "local",
+        variant,
+        cpu: match.mode !== "local" && !solo,
         difficulty: match.difficulty,
         names: [playerName, match.opponent],
         cue,
@@ -248,11 +279,21 @@ export default function GameRoom({
       },
     );
     gameRef.current = game;
+    if (import.meta.env.DEV) (window as unknown as { __game?: Game }).__game = game;
     return () => {
       game.destroy();
       gameRef.current = null;
     };
-  }, [match.id, match.mode, match.difficulty, match.opponent, playerName, cue, table]);
+  }, [match.id, match.mode, match.difficulty, match.opponent, playerName, cue, table, solo, variant]);
+
+  useEffect(() => {
+    if (!solo) return;
+    const id = window.setInterval(() => {
+      if (clockStart.current && !settled.current)
+        setClock(Date.now() - clockStart.current);
+    }, 66);
+    return () => window.clearInterval(id);
+  }, [solo, match.id]);
 
   useEffect(() => {
     gameRef.current?.setInputEnabled(!help && !confirmLeave && !result);
@@ -262,8 +303,13 @@ export default function GameRoom({
   const power = hud?.power ?? 0.6;
   const spinX = hud?.spinX ?? 0;
   const spinY = hud?.spinY ?? 0;
+  const clockText = formatClock(clock);
   const phaseText =
-    hud?.cpuTurn && hud.phase !== "roll" && hud.phase !== "strike"
+    solo && hud?.phase !== "over"
+      ? hud?.phase === "roll" || hud?.phase === "strike"
+        ? "Balls in motion"
+        : (hud?.msg ?? "Break to start the clock")
+      : hud?.cpuTurn && hud.phase !== "roll" && hud.phase !== "strike"
       ? `${match.opponent} is lining up a shot`
       : hud?.phase === "roll" || hud?.phase === "strike"
         ? "Balls in motion"
@@ -293,15 +339,19 @@ export default function GameRoom({
           <span className="live-dot" />{" "}
           {match.mode === "tournament" || match.mode === "circuit"
             ? match.tournamentName
-            : "THE PRIVATE TABLE"}{" "}
+            : solo
+              ? "THE SPEED LADDER"
+              : "THE PRIVATE TABLE"}{" "}
           <span className="game-room-divider">/</span>{" "}
           {match.mode === "tournament"
             ? match.tournamentRound
             : match.mode === "circuit"
               ? circuitRoundLabel(match.circuit?.round)
-              : match.mode === "cpu"
-                ? "VS CPU"
-                : "LOCAL MATCH"}
+              : solo
+                ? "SOLO RUN"
+                : match.mode === "cpu"
+                  ? "VS CPU"
+                  : "LOCAL MATCH"}
         </div>
         <div className="game-top-actions">
           <button
@@ -330,27 +380,43 @@ export default function GameRoom({
                 ? "THE FINAL"
                 : "SEMIFINAL"
               : match.mode === "circuit"
-                ? (circuitRoundLabel(match.circuit?.round) ?? "CIRCUIT").toUpperCase()
-                : "8 BALL POOL"}
+                ? (circuitRoundLabel(match.circuit?.round) ?? "THE DRAW").toUpperCase()
+                : variant === "nine"
+                  ? "9 BALL POOL"
+                  : variant === "speed"
+                    ? "SPEED POOL"
+                    : "8 BALL POOL"}
           </div>
-          <div className="versus">VS</div>
+          <div className={solo ? "versus versus-clock" : "versus"}>
+            {solo ? clockText : "VS"}
+          </div>
           <div className="match-stake">
             {match.mode === "tournament"
               ? "TOURNAMENT"
               : match.mode === "circuit"
                 ? "WORLD CIRCUIT"
-                : match.stake
+                : solo
+                  ? `${hud?.remaining ?? 15} TO CLEAR`
+                  : match.stake
                 ? `${formatChips(match.stake * 2)} CHIP POT`
                 : "FRIENDLY MATCH"}
           </div>
         </div>
-        <Player
-          name={match.opponent}
-          index={1}
-          hud={hud}
-          opponent
-          avatar={<AvatarBadge avatarId={avatarForName(match.opponent)} size={46} />}
-        />
+        {solo ? (
+          <div className="solo-card">
+            <span className="solo-label">LADDER</span>
+            <Clock size={15} />
+            <span className="solo-best">{soloBest ? formatClock(soloBest) : "—"}</span>
+          </div>
+        ) : (
+          <Player
+            name={match.opponent}
+            index={1}
+            hud={hud}
+            opponent
+            avatar={<AvatarBadge avatarId={avatarForName(match.opponent)} size={46} />}
+          />
+        )}
       </div>
 
       <div className="table-layout">
@@ -487,16 +553,15 @@ export default function GameRoom({
             <div className="dialog-kicker">LEAVE THE TABLE</div>
             <h2 id="leave-title">Walking away?</h2>
             <p>
-              Leaving now forfeits this match
-              {match.stake
-                ? ` and your ${formatChips(match.stake)} play-chip stake`
-                : ""}
-              {match.mode === "tournament"
-                ? " and counts as a tournament loss"
-                : match.mode === "circuit"
-                  ? " and ends your circuit run"
-                  : ""}
-              .
+              {match.mode === "circuit"
+                ? "The draw is saved. Leave now and this round waits for you on the circuit page — nothing is lost, and you can pick the same opponent back up whenever you like."
+                : match.mode === "speed"
+                  ? "Leaving now abandons the run. The clock only counts a cleared table."
+                  : `Leaving now forfeits this match${
+                      match.stake
+                        ? ` and your ${formatChips(match.stake)} play-chip stake`
+                        : ""
+                    }${match.mode === "tournament" ? " and counts as a tournament loss" : ""}.`}
             </p>
             <div className="dialog-actions">
               <button
@@ -506,7 +571,8 @@ export default function GameRoom({
                 KEEP PLAYING
               </button>
               <button className="primary-button" onClick={onLeave}>
-                FORFEIT MATCH <ArrowRight size={16} />
+                {match.mode === "circuit" ? "LEAVE THE TABLE" : "FORFEIT MATCH"}{" "}
+                <ArrowRight size={16} />
               </button>
             </div>
           </div>
@@ -541,19 +607,30 @@ export default function GameRoom({
             <h2 id="result-title">{result.title}</h2>
             <p>{result.description}</p>
             <div className="result-rewards">
-              <div>
-                <span>PLAY CHIPS</span>
-                <strong>
-                  {result.payout ? `+${formatChips(result.payout)}` : "0"}
-                </strong>
-              </div>
-              <div>
-                <span>LEAGUE POINTS</span>
-                <strong>
-                  {result.ratingChange > 0 ? "+" : ""}
-                  {result.ratingChange}
-                </strong>
-              </div>
+              {result.stats ? (
+                result.stats.map(([label, value]) => (
+                  <div key={label}>
+                    <span>{label}</span>
+                    <strong>{value}</strong>
+                  </div>
+                ))
+              ) : (
+                <>
+                  <div>
+                    <span>PLAY CHIPS</span>
+                    <strong>
+                      {result.payout ? `+${formatChips(result.payout)}` : "0"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>LEAGUE POINTS</span>
+                    <strong>
+                      {result.ratingChange > 0 ? "+" : ""}
+                      {result.ratingChange}
+                    </strong>
+                  </div>
+                </>
+              )}
             </div>
             <button
               className="primary-button dialog-full-button"

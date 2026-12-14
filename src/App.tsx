@@ -20,6 +20,7 @@ import {
   Swords,
   Target,
   Ticket,
+  Timer,
   Trophy,
   Users,
   UsersRound,
@@ -54,12 +55,22 @@ import type {
   Account,
   ActiveTournament,
   Difficulty,
+  GameVariant,
   MatchConfig,
   MatchResult,
   Profile,
   Tournament,
 } from "./arena";
-import { CUES, TABLES, getCue, getTable } from "./shop";
+import {
+  CUES,
+  PERKS,
+  POWER_UPS,
+  TABLES,
+  boostMultipliers,
+  getCue,
+  getTable,
+} from "./shop";
+import type { ShopTab } from "./shop";
 import { grantTrophies, TROPHIES } from "./trophies";
 import { newRun, roundLabel, stopById } from "./circuit";
 import type { CircuitRun, CircuitStop } from "./circuit";
@@ -341,6 +352,7 @@ function Lounge({
   onLeague,
   onShop,
   onTrophies,
+  onSpeed,
   profile,
 }: {
   onPlay: () => void;
@@ -349,6 +361,7 @@ function Lounge({
   onLeague: () => void;
   onShop: () => void;
   onTrophies: () => void;
+  onSpeed: () => void;
   profile: Profile;
 }) {
   const { league, next, progress } = getLeague(profile.rating);
@@ -433,6 +446,22 @@ function Lounge({
               <small>Go for the title and play chips.</small>
               <em>
                 VIEW EVENTS <ArrowRight size={13} />
+              </em>
+            </span>
+            <ArrowUpRight className="mode-corner" size={16} />
+          </button>
+          <button className="mode-tile" onClick={onSpeed}>
+            <span className="mode-icon mode-teal">
+              <Timer size={21} />
+            </span>
+            <span className="mode-copy">
+              <strong>Speed pool</strong>
+              <small>Fifteen balls, one clock, no mercy.</small>
+              <em>
+                {profile.speed?.times?.[0]
+                  ? `BEST ${(profile.speed.times[0].ms / 1000).toFixed(2)}s`
+                  : "TOP 10 TIMES"}{" "}
+                <ArrowRight size={13} />
               </em>
             </span>
             <ArrowUpRight className="mode-corner" size={16} />
@@ -852,6 +881,8 @@ function LeaguePage({
 function SetupDialog({
   mode,
   setMode,
+  variant,
+  setVariant,
   difficulty,
   setDifficulty,
   stake,
@@ -862,6 +893,8 @@ function SetupDialog({
 }: {
   mode: SetupMode;
   setMode: (mode: SetupMode) => void;
+  variant: GameVariant;
+  setVariant: (variant: GameVariant) => void;
   difficulty: Difficulty;
   setDifficulty: (difficulty: Difficulty) => void;
   stake: number;
@@ -886,6 +919,24 @@ function SetupDialog({
           Let's play<span>.</span>
         </h2>
         <p>Set the scene for your next great game.</p>
+        <div className="form-label">THE GAME</div>
+        <div className="option-group game-group">
+          {(
+            [
+              ["eight", "8-BALL", "Solids, stripes, the 8"],
+              ["nine", "9-BALL", "Lowest ball first"],
+            ] as [GameVariant, string, string][]
+          ).map(([id, label, hint]) => (
+            <button
+              key={id}
+              className={variant === id ? "selected" : ""}
+              onClick={() => setVariant(id)}
+              title={hint}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="form-label">CHOOSE YOUR OPPONENT</div>
         <div className="opponent-options">
           <button
@@ -974,6 +1025,56 @@ function SetupDialog({
   );
 }
 
+function SpeedLadderDialog({
+  profile,
+  onClose,
+  onStart,
+}: {
+  profile: Profile;
+  onClose: () => void;
+  onStart: () => void;
+}) {
+  const times = profile.speed?.times ?? [];
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <div className="dialog speed-dialog" role="dialog" aria-modal="true">
+        <button className="dialog-close" onClick={onClose} aria-label="Close">
+          <X size={19} />
+        </button>
+        <div className="dialog-kicker">FIFTEEN BALLS · ONE CLOCK</div>
+        <h2>
+          Speed pool<span>.</span>
+        </h2>
+        <p>
+          Break, then clear all fifteen balls as fast as you can. Any ball, any
+          order. Scratching costs you time, nothing else. Your ten fastest
+          clearances live on this device.
+        </p>
+        <div className="speed-ladder">
+          {times.length === 0 ? (
+            <div className="speed-empty">No times yet — the clock is waiting.</div>
+          ) : (
+            times.map((entry, index) => (
+              <div className="speed-row" key={`${entry.ms}-${entry.at}`}>
+                <span className={`speed-rank${index === 0 ? " is-best" : ""}`}>
+                  {index + 1}
+                </span>
+                <strong>{(entry.ms / 1000).toFixed(2)}s</strong>
+                <span className="speed-date">
+                  {new Date(entry.at).toLocaleDateString()}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+        <button className="primary-button dialog-full-button" onClick={onStart}>
+          START THE CLOCK <ArrowRight size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [entered, setEntered] = useState(false);
   const [ready, setReady] = useState(false);
@@ -984,6 +1085,9 @@ export default function App() {
   const [setup, setSetup] = useState<SetupMode | null>(null);
   const [difficulty, setDifficulty] = useState<Difficulty>("rookie");
   const [stake, setStake] = useState(100);
+  const [variant, setVariant] = useState<GameVariant>("eight");
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const [matchBoosts, setMatchBoosts] = useState<string[]>([]);
   const [match, setMatch] = useState<MatchConfig | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [toast, setToast] = useState("");
@@ -1117,8 +1221,63 @@ export default function App() {
     setStake(profileRef.current.balance >= 100 ? 100 : 0);
     setSetup(mode);
   };
-  const buy = (kind: "cues" | "tables", id: string) => {
+  const buy = (kind: ShopTab, id: string) => {
     const current = profileRef.current;
+    if (kind === "boosts") {
+      const boost = POWER_UPS.find((item) => item.id === id);
+      if (!boost) return;
+      const held = current.boosts[id] ?? 0;
+      if (boost.entry) {
+        // A guest pass is spent the moment it is bought.
+        if (current.balance < boost.price) {
+          setToast("Not enough play chips for that one yet.");
+          return;
+        }
+        commit(
+          {
+            ...current,
+            balance: current.balance - boost.price,
+            freeEntries: current.freeEntries + boost.entry,
+          },
+          "Guest pass bought — your next tournament entry is on the house.",
+        );
+        return;
+      }
+      if (held >= boost.stack) {
+        setToast(`Your bag already holds ${boost.stack} of those.`);
+        return;
+      }
+      if (current.balance < boost.price) {
+        setToast("Not enough play chips for that one yet.");
+        return;
+      }
+      commit(
+        {
+          ...current,
+          balance: current.balance - boost.price,
+          boosts: { ...current.boosts, [id]: held + 1 },
+        },
+        `${boost.name} packed — it goes on the table with your next match.`,
+      );
+      return;
+    }
+    if (kind === "perks") {
+      const perk = PERKS.find((item) => item.id === id);
+      if (!perk || current.perks.includes(id)) return;
+      if (current.balance < perk.price) {
+        setToast("Not enough play chips for that one yet.");
+        return;
+      }
+      commit(
+        {
+          ...current,
+          balance: current.balance - perk.price,
+          perks: [...current.perks, id],
+        },
+        `${perk.name} is on your account for good.`,
+      );
+      return;
+    }
     const item =
       kind === "cues"
         ? CUES.find((cue) => cue.id === id)
@@ -1141,7 +1300,7 @@ export default function App() {
       },
     }, `${item.name} is yours — equipped and ready.`);
   };
-  const equip = (kind: "cues" | "tables", id: string) => {
+  const equip = (kind: ShopTab, id: string) => {
     const current = profileRef.current;
     commit({
       ...current,
@@ -1171,6 +1330,25 @@ export default function App() {
     setPage("lounge");
     setToast("Profile cleared. A new club card is waiting.");
   };
+  /** Spends one of every boost in the bag and reports what went to the table. */
+  const consumeBoosts = () => {
+    const current = profileRef.current;
+    const held = Object.entries(current.boosts ?? {}).filter(([, n]) => n > 0);
+    if (!held.length) {
+      setMatchBoosts([]);
+      return [];
+    }
+    const next = { ...current.boosts };
+    for (const [id] of held) {
+      const left = (next[id] ?? 0) - 1;
+      if (left > 0) next[id] = left;
+      else delete next[id];
+    }
+    commit({ ...current, boosts: next });
+    const ids = held.map(([id]) => id);
+    setMatchBoosts(ids);
+    return ids;
+  };
   const matchId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const startMatch = () => {
     if (!setup || stake > profileRef.current.balance) return;
@@ -1179,6 +1357,7 @@ export default function App() {
       balance: profileRef.current.balance - stake,
       pendingStake: stake,
     });
+    consumeBoosts();
     setResult(null);
     setMatch({
       id: matchId(),
@@ -1186,6 +1365,7 @@ export default function App() {
       opponent: setup === "cpu" ? "Nova" : "Player 2",
       difficulty,
       stake,
+      variant,
     });
     setSetup(null);
   };
@@ -1193,6 +1373,7 @@ export default function App() {
     active: ActiveTournament,
     tournament: Tournament,
   ) => {
+    consumeBoosts();
     setResult(null);
     setMatch({
       id: matchId(),
@@ -1236,6 +1417,7 @@ export default function App() {
   const launchCircuitRound = (run: CircuitRun) => {
     const stop = stopById(run.stopId);
     if (!stop) return;
+    consumeBoosts();
     setResult(null);
     setMatch({
       id: matchId(),
@@ -1246,7 +1428,11 @@ export default function App() {
       tournamentName: `${stop.city} · ${stop.name}`,
       circuit: {
         stopId: stop.id,
-        round: run.stage === 0 ? "quarter" : run.stage === 1 ? "semi" : "final",
+        round: (run.bracket[run.stage]?.key ?? "r16") as
+          | "r16"
+          | "quarter"
+          | "semi"
+          | "final",
       },
     });
   };
@@ -1268,7 +1454,7 @@ export default function App() {
           tournamentsEntered: current.stats.tournamentsEntered + 1,
         },
       },
-      `${stop.city} buy-in paid. ${roundLabel(0)} against ${run.opponent}.`,
+      `${stop.city} buy-in paid. ${roundLabel(run.stage)} against ${run.opponent}.`,
     );
     launchCircuitRound(run);
   };
@@ -1276,14 +1462,39 @@ export default function App() {
     const run = profileRef.current.circuitRun;
     if (run) launchCircuitRound(run);
   };
-  const settleMatch = (won: boolean, ballsPotted = 0, forfeited = false) => {
+  const settleMatch = (
+    won: boolean,
+    ballsPotted = 0,
+    forfeited = false,
+    timeMs = 0,
+  ) => {
     if (!match) return;
     const settled = settleProfile(profileRef.current, match, won, forfeited, {
       ballsPotted,
       opponent: match.opponent,
+      timeMs,
     });
     commit(settled.profile);
+    try {
+      const best = settled.profile.speed?.times?.[0]?.ms;
+      if (best) localStorage.setItem("deserius-speed-best", String(best));
+    } catch {
+      /* A missing best is cosmetic. */
+    }
     setResult(settled.result);
+  };
+  const startSpeed = () => {
+    consumeBoosts();
+    setResult(null);
+    setMatch({
+      id: matchId(),
+      mode: "speed",
+      opponent: "The clock",
+      difficulty: "pro",
+      stake: 0,
+      variant: "speed",
+    });
+    setSpeedOpen(false);
   };
   const pageAfterMatch = () => {
     if (match?.mode === "tournament") return "tournaments" as const;
@@ -1295,6 +1506,12 @@ export default function App() {
     setMatch(null);
     setResult(null);
     setPage(back);
+  };
+  const pauseCircuit = () => {
+    setMatch(null);
+    setResult(null);
+    setPage("circuit");
+    setToast("Draw saved. This round is waiting for you.");
   };
   const forfeit = () => {
     const back = pageAfterMatch();
@@ -1310,10 +1527,14 @@ export default function App() {
     commit(
       {
         ...current,
-        balance: current.balance + 1000,
+        balance:
+          current.balance +
+          (current.perks.includes("perk-daily") ? 2000 : 1000),
         lastBonus: Date.now(),
       },
-      "1,000 play chips added to your balance.",
+      current.perks.includes("perk-daily")
+        ? "2,000 play chips added to your balance."
+        : "1,000 play chips added to your balance.",
     );
   };
 
@@ -1338,7 +1559,16 @@ export default function App() {
       />
     );
 
-  if (match)
+  if (match) {
+    const baseCue = getCue(profile.equipped.cue);
+    const mult = boostMultipliers(matchBoosts);
+    const perkSight = profile.perks.includes("perk-vision") ? 1.1 : 1;
+    const matchCue = {
+      ...baseCue,
+      power: baseCue.power * mult.power,
+      touch: baseCue.touch * mult.touch,
+      sight: baseCue.sight * mult.sight * perkSight,
+    };
     return (
       <GameRoom
         key={match.id}
@@ -1352,14 +1582,16 @@ export default function App() {
             size={46}
           />
         }
-        cue={getCue(profile.equipped.cue)}
+        cue={matchCue}
         table={
           match.circuit
             ? (stopById(match.circuit.stopId)?.table ?? getTable(profile.equipped.table))
             : getTable(profile.equipped.table)
         }
-        onComplete={(won, ballsPotted) => settleMatch(won, ballsPotted)}
-        onLeave={forfeit}
+        onComplete={(won, ballsPotted, timeMs) =>
+          settleMatch(won, ballsPotted, false, timeMs)
+        }
+        onLeave={match.mode === "circuit" ? pauseCircuit : forfeit}
         onCloseResult={closeResult}
         onContinue={() => {
           const run = profileRef.current.circuitRun;
@@ -1373,6 +1605,7 @@ export default function App() {
         }}
       />
     );
+  }
 
   return (
     <div className="app-shell">
@@ -1407,6 +1640,7 @@ export default function App() {
               onLeague={() => setPage("leagues")}
               onShop={() => setPage("shop")}
               onTrophies={() => setPage("trophies")}
+              onSpeed={() => setSpeedOpen(true)}
               profile={profile}
             />
           ) : page === "circuit" ? (
@@ -1487,6 +1721,8 @@ export default function App() {
       {setup && (
         <SetupDialog
           mode={setup}
+          variant={variant}
+          setVariant={setVariant}
           setMode={setSetup}
           difficulty={difficulty}
           setDifficulty={setDifficulty}
@@ -1495,6 +1731,13 @@ export default function App() {
           profile={profile}
           onClose={() => setSetup(null)}
           onStart={startMatch}
+        />
+      )}
+      {speedOpen && (
+        <SpeedLadderDialog
+          profile={profile}
+          onClose={() => setSpeedOpen(false)}
+          onStart={startSpeed}
         />
       )}
       <HelpCenter

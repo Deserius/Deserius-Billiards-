@@ -1,6 +1,8 @@
-// Game controller: loop, input, cue strike, aim guide and 8-ball rules.
+// Game controller: loop, input, cue strike, aim guide and the rule sets
+// (eight-ball, nine-ball and solo speed pool).
 import {
   ACTIVE,
+  POTTED,
   SINKING,
   FOOT_X,
   HEAD_X,
@@ -42,9 +44,21 @@ export interface Hud {
   spinX: number;
   spinY: number;
   cpuTurn: boolean;
+  /** Rules in play. */
+  variant: Variant;
+  /** Lowest object ball still on the table (nine-ball). */
+  lowest: number;
+  /** Object balls still on the table. */
+  remaining: number;
+  /** True once the match is decided. */
+  over: boolean;
 }
 
+export type Variant = "eight" | "nine" | "speed";
+
 export interface GameOptions {
+  /** Which rack and rule set to play. */
+  variant?: Variant;
   cpu?: boolean;
   difficulty?: Difficulty;
   names?: [string, string];
@@ -74,6 +88,9 @@ export class Game {
   private shadow = shadowSprite();
   private ro: ResizeObserver;
   private balls: Ball[] = createBalls();
+  private variant: Variant = "eight";
+  /** Set once the result has been handed to the room, so it can never fire twice. */
+  private settled = false;
   private phase: Phase = "aim";
   private turn = 0;
   private groups: Group[] = [null, null];
@@ -101,11 +118,19 @@ export class Game {
   private cueFade = 0;
   private cueX = 0;
   private cueY = 0;
-  private shot = {
+  private shot: {
+    first: number;
+    potted: number[];
+    isBreak: boolean;
+    onEight: boolean;
+    lowest: number;
+    /** Low ball on the table when the cue was released (nine-ball legality). */
+  } = {
     first: -1,
-    potted: [] as number[],
+    potted: [],
     isBreak: true,
     onEight: false,
+    lowest: 1,
   };
   private hits: Hit[] = [];
   private fx: { x: number; y: number; t: number; v: number }[] = [];
@@ -124,6 +149,8 @@ export class Game {
     this.g = canvas.getContext("2d")!;
     this.onHud = onHud;
     this.options = options;
+    this.variant = options.variant ?? "eight";
+    this.balls = createBalls(this.variant);
     if (options.cue) this.cueSpec = options.cue;
     if (options.table) this.tableSpec = options.table;
     this.ro = new ResizeObserver(() => this.resize());
@@ -183,7 +210,8 @@ export class Game {
   }
 
   reset() {
-    this.balls = createBalls();
+    this.balls = createBalls(this.variant);
+    this.settled = false;
     this.phase = "aim";
     this.turn = 0;
     this.groups = [null, null];
@@ -351,8 +379,24 @@ export class Game {
     );
   }
 
+  /** Lowest numbered object ball still on the cloth. */
+  private lowestBall(): number {
+    let low = 0;
+    for (const b of this.balls) {
+      if (b.id === 0 || b.state !== ACTIVE) continue;
+      if (!low || b.id < low) low = b.id;
+    }
+    return low;
+  }
+
+  private ballCount(): number {
+    return this.balls.filter((b) => b.id > 0 && b.state === ACTIVE).length;
+  }
+
   private legalFirst(id: number): boolean {
     if (this.isBreak) return true;
+    if (this.variant === "speed") return id > 0;
+    if (this.variant === "nine") return id === this.lowestBall();
     const g = this.groups[this.turn];
     if (!g) return id !== 8;
     return this.cleared(this.turn) ? id === 8 : groupOf(id) === g;
@@ -419,13 +463,34 @@ export class Game {
       spinX: this.spinX,
       spinY: this.spinY,
       cpuTurn: this.cpuTurn,
+      variant: this.variant,
+      lowest: this.lowestBall(),
+      remaining: this.ballCount(),
+      over: this.phase === "over",
     });
   }
 
   private announce() {
     const p = this.options.names?.[this.turn] ?? `Player ${this.turn + 1}`,
       g = this.groups[this.turn];
-    if (this.phase === "place") this.msg = `${p} - ball in hand`;
+    if (this.phase === "over") {
+      this.emit();
+      return;
+    }
+    if (this.variant === "speed") {
+      const left = this.ballCount();
+      this.msg =
+        this.phase === "place"
+          ? "Ball in hand"
+          : this.isBreak
+            ? "Break to start the clock"
+            : `${left} ball${left === 1 ? "" : "s"} left`;
+    } else if (this.variant === "nine") {
+      const low = this.lowestBall();
+      if (this.phase === "place") this.msg = `${p} - ball in hand`;
+      else if (this.isBreak) this.msg = `${p} to break`;
+      else this.msg = `${p} - ${low ? `on the ${low}` : "on the nine"}`;
+    } else if (this.phase === "place") this.msg = `${p} - ball in hand`;
     else if (this.isBreak) this.msg = `${p} to break`;
     else if (!g) this.msg = `${p} - open table`;
     else
@@ -462,6 +527,7 @@ export class Game {
       potted: [],
       isBreak: this.isBreak,
       onEight: this.cleared(this.turn),
+      lowest: this.lowestBall(),
     };
     this.cueX = c.x;
     this.cueY = c.y;
@@ -493,12 +559,30 @@ export class Game {
     }
   }
 
+  /** Park the cue and call the match. Fires exactly once. */
+  private endMatch(winner: number, note: string) {
+    if (this.phase === "over" && this.settled) return;
+    this.winner = winner;
+    this.phase = "over";
+    this.settled = true;
+    this.msg = `${this.options.names?.[winner] ?? `Player ${winner + 1}`} wins!`;
+    this.note = note;
+    this.emit();
+  }
+
   private resolve() {
+    if (this.phase === "over") return;
+    for (const b of this.balls) b.sz = 0;
+    if (this.variant === "nine") return this.resolveNine();
+    if (this.variant === "speed") return this.resolveSpeed();
+    return this.resolveEight();
+  }
+
+  private resolveEight() {
     const { first, potted, isBreak, onEight } = this.shot;
     const me = this.turn,
       opp = 1 - me,
       grp = this.groups[me];
-    for (const b of this.balls) b.sz = 0;
     this.isBreak = false;
     const scratch = potted.includes(0);
 
@@ -517,15 +601,14 @@ export class Game {
       if (isBreak) this.spot(8, FOOT_X, 1);
       else {
         const win = onEight && !foul;
-        this.winner = win ? me : opp;
-        this.phase = "over";
-        this.msg = `${this.options.names?.[this.winner] ?? `Player ${this.winner + 1}`} wins!`;
-        this.note = win
-          ? "8-ball pocketed cleanly."
-          : foul
-            ? `8-ball pocketed on a foul (${foul}).`
-            : "8-ball pocketed too early.";
-        this.emit();
+        this.endMatch(
+          win ? me : opp,
+          win
+            ? "8-ball pocketed cleanly."
+            : foul
+              ? `8-ball pocketed on a foul (${foul}).`
+              : "8-ball pocketed too early.",
+        );
         return;
       }
     }
@@ -554,6 +637,73 @@ export class Game {
       if (!keep) this.turn = opp;
       this.phase = "aim";
       this.note = keep ? "Good shot, shoot again." : "";
+      this.aimAtMouse();
+    }
+    this.spinX = this.spinY = 0;
+    this.announce();
+  }
+
+  private resolveNine() {
+    const { first, potted, isBreak } = this.shot;
+    const me = this.turn,
+      opp = 1 - me;
+    this.isBreak = false;
+    const scratch = potted.includes(0);
+    const target = this.shot.lowest;
+
+    let foul = "";
+    if (scratch) foul = "cue ball pocketed";
+    else if (first < 0) foul = "no ball was hit";
+    else if (target && first !== target) foul = `the ${target}-ball had to be hit first`;
+
+    if (potted.includes(9)) {
+      if (isBreak || foul) {
+        // A nine on the break, or on a foul, never pays: it goes back on the spot.
+        this.spot(9, FOOT_X, 1);
+        this.note = isBreak
+          ? "Nine on the break — spotted."
+          : `Nine pocketed on a foul (${foul}) — spotted.`;
+      } else {
+        this.endMatch(me, "Nine-ball pocketed for the match.");
+        return;
+      }
+    }
+
+    const objs = potted.filter((id) => id !== 0 && id !== 9);
+    const keep = !foul && objs.length > 0;
+
+    if (foul) {
+      if (scratch) this.spot(0, HEAD_X, -1);
+      this.turn = opp;
+      this.phase = "place";
+      this.placeOk = true;
+      this.note = `Foul: ${foul}. Ball in hand.`;
+    } else {
+      if (!keep) this.turn = opp;
+      this.phase = "aim";
+      if (!this.note) this.note = keep ? "Good shot, shoot again." : "";
+      this.aimAtMouse();
+    }
+    this.spinX = this.spinY = 0;
+    this.announce();
+  }
+
+  private resolveSpeed() {
+    const { potted } = this.shot;
+    const scratch = potted.includes(0);
+    this.isBreak = false;
+    this.turn = 0;
+    if (this.ballCount() === 0) {
+      this.endMatch(0, "Table cleared.");
+      return;
+    }
+    if (scratch) {
+      this.spot(0, HEAD_X, -1);
+      this.phase = "place";
+      this.placeOk = true;
+      this.note = "Scratch. Place the cue ball.";
+    } else {
+      this.phase = "aim";
       this.aimAtMouse();
     }
     this.spinX = this.spinY = 0;
@@ -599,11 +749,21 @@ export class Game {
       }
       updateSinking(this.balls, dt);
       this.rollT += dt;
-      if (this.rollT > 25) {
-        // safety net: a shot can never hang the game
-        for (const b of this.balls) b.vx = b.vy = b.wx = b.wy = b.sz = 0;
+      if (this.rollT > 9) {
+        // Safety net: a shot can never hang the table. Any ball still drifting
+        // (or stuck halfway into a pocket) is parked and the shot is called.
+        for (const b of this.balls) {
+          b.vx = b.vy = b.wx = b.wy = b.sz = 0;
+          if (b.state === SINKING) {
+            b.sink = 1;
+            b.state = POTTED;
+          }
+        }
       }
-      if (atRest(this.balls)) this.resolve();
+      if (atRest(this.balls)) {
+        this.rollT = 0;
+        this.resolve();
+      }
     }
     this.updateCpu(dt);
     for (let i = this.fx.length - 1; i >= 0; i--) {

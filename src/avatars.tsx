@@ -112,6 +112,8 @@ export const AVATARS: AvatarPreset[] = [
   { id: "face-21", src: "/avatars/face-21.jpg", name: "Reptile Rack", tag: "Alien · Cold-blooded potter" },
   { id: "face-22", src: "/avatars/face-22.jpg", name: "Ice Break", tag: "Human · Arctic circle" },
   { id: "face-23", src: "/avatars/face-23.jpg", name: "Emerald Eight", tag: "Human · Felt royalty" },
+  { id: "face-24", src: "/avatars/face-24.jpg", name: "Uncle Safe", tag: "Human · Knows the angles" },
+  { id: "face-25", src: "/avatars/face-25.jpg", name: "Bandana Banks", tag: "Human · Street rules" },
 ];
 
 /** Suggested player names: pool puns first, the cast's nicknames after. */

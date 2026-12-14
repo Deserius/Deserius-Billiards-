@@ -1,18 +1,27 @@
-import { CUES, DEFAULT_CUE_ID, DEFAULT_TABLE_ID, TABLES } from "./shop";
+import {
+  CUES,
+  DEFAULT_CUE_ID,
+  DEFAULT_TABLE_ID,
+  TABLES,
+  getPerk,
+  getPowerUp,
+} from "./shop";
 import {
   EMPTY_CIRCUIT,
+  ROUND_LABELS,
   STOPS,
-  advanceRun,
+  YOU,
   applyFinish,
   farewell,
-  finishFor,
+  recordResult,
   roundLabel,
   stopById,
 } from "./circuit";
-import type { CircuitProgress, CircuitRun } from "./circuit";
+import type { BracketRound, CircuitProgress, CircuitRun } from "./circuit";
 
 export type Difficulty = "rookie" | "pro" | "expert";
-export type MatchMode = "cpu" | "local" | "tournament" | "circuit";
+export type MatchMode = "cpu" | "local" | "tournament" | "circuit" | "speed";
+export type GameVariant = "eight" | "nine" | "speed";
 export type TournamentId = "violet" | "midnight" | "diamond";
 
 export interface MatchConfig {
@@ -23,8 +32,10 @@ export interface MatchConfig {
   stake: number;
   tournamentRound?: "semifinal" | "final";
   tournamentName?: string;
+  /** Eight-ball, nine-ball or the solo speed ladder. */
+  variant?: GameVariant;
   /** Set for circuit ties: the city and the round being played. */
-  circuit?: { stopId: string; round: "quarter" | "semi" | "final" };
+  circuit?: { stopId: string; round: "r16" | "quarter" | "semi" | "final" };
 }
 
 export interface MatchResult {
@@ -37,6 +48,8 @@ export interface MatchResult {
   /** Overrides for the result dialog's buttons, so a semi-final is not "the final". */
   nextLabel?: string;
   nextHint?: string;
+  /** Speed pool swaps the money tiles for clock tiles. */
+  stats?: [string, string][];
 }
 
 export interface Tournament {
@@ -159,6 +172,12 @@ export interface Profile {
   circuit: CircuitProgress;
   /** The circuit tie in progress, if any. */
   circuitRun: CircuitRun | null;
+  /** Speed pool: the ten fastest clearances. */
+  speed: SpeedLadder;
+  /** One-match consumables, by id. */
+  boosts: Record<string, number>;
+  /** Permanent club perks, by id. */
+  perks: string[];
   account: Account;
   inventory: Inventory;
   equipped: { cue: string; table: string };
@@ -166,6 +185,20 @@ export interface Profile {
   stats: ProfileStats;
   recent: RecentMatch[];
 }
+
+export interface SpeedEntry {
+  ms: number;
+  at: number;
+}
+
+export interface SpeedLadder {
+  /** Fastest first, ten at most. */
+  times: SpeedEntry[];
+}
+
+export const EMPTY_SPEED: SpeedLadder = { times: [] };
+
+export const SPEED_SLOTS = 10;
 
 export const EMPTY_ACCOUNT: Account = {
   id: "",
@@ -199,6 +232,9 @@ export const INITIAL_PROFILE: Profile = {
   tournament: null,
   circuit: { ...EMPTY_CIRCUIT },
   circuitRun: null,
+  speed: { times: [] },
+  boosts: {},
+  perks: [],
   account: { ...EMPTY_ACCOUNT },
   inventory: { cues: [DEFAULT_CUE_ID], tables: [DEFAULT_TABLE_ID] },
   equipped: { cue: DEFAULT_CUE_ID, table: DEFAULT_TABLE_ID },
@@ -292,7 +328,7 @@ export function sanitizeProfile(raw: unknown): Profile {
       at: num(item.at, 0),
       won: Boolean(item.won),
       opponent: str(item.opponent, "Opponent", 24),
-      mode: (["cpu", "local", "tournament"].includes(item.mode)
+      mode: (["cpu", "local", "tournament", "circuit", "speed"].includes(item.mode)
         ? item.mode
         : "cpu") as MatchMode,
       stake: num(item.stake, 0),
@@ -301,6 +337,9 @@ export function sanitizeProfile(raw: unknown): Profile {
   const tournament = parseTournament(data.tournament);
   const circuit = parseCircuit(data.circuit);
   const circuitRun = parseCircuitRun(data.circuitRun);
+  const speed = parseSpeed(data.speed);
+  const boosts = parseBoosts(data.boosts);
+  const perks = parsePerks(data.perks);
   const pendingStake = num(data.pendingStake, 0);
 
   return {
@@ -316,6 +355,9 @@ export function sanitizeProfile(raw: unknown): Profile {
     tournament,
     circuit,
     circuitRun,
+    speed,
+    boosts,
+    perks,
     account,
     inventory: { cues: ownedCues, tables: ownedTables },
     equipped: {
@@ -337,6 +379,38 @@ export function sanitizeProfile(raw: unknown): Profile {
   };
 }
 
+function parseBoosts(raw: unknown): Record<string, number> {
+  const data = (raw ?? {}) as Record<string, unknown>;
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(data)) {
+    const boost = getPowerUp(key);
+    if (!boost) continue;
+    const count = num(value, 0, boost.stack);
+    if (count > 0) out[key] = count;
+  }
+  return out;
+}
+
+function parsePerks(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter((id): id is string => typeof id === "string" && !!getPerk(id)))];
+}
+
+function parseSpeed(raw: unknown): SpeedLadder {
+  const data = (raw ?? {}) as Record<string, unknown>;
+  const list = Array.isArray(data.times) ? data.times : [];
+  const times = list
+    .filter((item): item is SpeedEntry => !!item && typeof item === "object")
+    .map((item) => ({
+      ms: num(item.ms, 0, 60 * 60 * 1000),
+      at: num(item.at, 0),
+    }))
+    .filter((entry) => entry.ms > 0)
+    .sort((a, b) => a.ms - b.ms)
+    .slice(0, SPEED_SLOTS);
+  return { times };
+}
+
 function parseCircuit(raw: unknown): CircuitProgress {
   const data = (raw ?? {}) as Record<string, unknown>;
   const ids = new Set(STOPS.map((stop) => stop.id));
@@ -356,17 +430,56 @@ function parseCircuitRun(raw: unknown): CircuitRun | null {
   if (!data || typeof data !== "object") return null;
   const stop = stopById(String(data.stopId ?? ""));
   if (!stop) return null;
-  const stage = data.stage === 1 ? 1 : data.stage === 2 ? 2 : 0;
-  if (typeof data.opponent !== "string" || !data.opponent) return null;
+  const bracketRaw = Array.isArray(data.bracket) ? data.bracket : [];
+  const bracket: BracketRound[] = [];
+  for (const round of bracketRaw) {
+    if (!round || typeof round !== "object") continue;
+    const key = round.key;
+    if (!(key in ROUND_LABELS)) continue;
+    const matches = Array.isArray(round.matches)
+      ? round.matches
+          .filter(
+            (m): m is { a: string; b: string; winner?: string; score?: string; you?: boolean } =>
+              !!m && typeof m === "object",
+          )
+          .slice(0, 12)
+          .map((m) => ({
+            a: str(m.a, "Player", 28),
+            b: str(m.b, "Player", 28),
+            winner: typeof m.winner === "string" ? str(m.winner, "", 28) : undefined,
+            score: typeof m.score === "string" ? str(m.score, "", 8) : undefined,
+            you: Boolean(m.you) || m.a === YOU || m.b === YOU,
+          }))
+      : [];
+    if (!matches.length) continue;
+    bracket.push({
+      key,
+      label: ROUND_LABELS[key],
+      bestOf: key === "final" ? 3 : 1,
+      matches,
+    });
+  }
+  if (!bracket.length) return null;
+  const stage = Math.min(
+    Math.max(num(data.stage, 1, bracket.length - 1), 0),
+    bracket.length - 1,
+  );
+  const legsRaw = Array.isArray(data.legs) ? data.legs : [];
+  const legs: [number, number] = [
+    Math.min(2, num(legsRaw[0], 0, 2)),
+    Math.min(2, num(legsRaw[1], 0, 2)),
+  ];
   return {
     stopId: stop.id,
     stage,
-    opponent: str(data.opponent, "", 32),
-    semiOpponent: str(data.semiOpponent, stop.field[1], 32),
-    finalOpponent: str(data.finalOpponent, stop.field[3], 32),
+    opponent: str(data.opponent, stop.field[0], 28),
+    bracket,
     beaten: Array.isArray(data.beaten)
-      ? data.beaten.filter((name): name is string => typeof name === "string").slice(0, 4)
+      ? data.beaten
+          .filter((name): name is string => typeof name === "string")
+          .slice(0, 6)
       : [],
+    legs,
     startedAt: num(data.startedAt, Date.now()),
   };
 }
@@ -417,9 +530,6 @@ export function newTournament(tournament: Tournament): ActiveTournament {
   };
 }
 
-const friendlyFinish = (label: string) =>
-  label.startsWith("Into the") ? `Through to the ${label.slice(9)}` : label;
-
 export function formatChips(amount: number) {
   return amount.toLocaleString("en-US");
 }
@@ -427,6 +537,8 @@ export function formatChips(amount: number) {
 export interface MatchExtras {
   ballsPotted?: number;
   opponent?: string;
+  /** Speed-pool clearance time in milliseconds. */
+  timeMs?: number;
 }
 
 export function settleProfile(
@@ -473,6 +585,53 @@ export function settleProfile(
       : "Every shot is another chance to get better.";
   const active = current.tournament;
   const event = active && TOURNAMENTS.find((item) => item.id === active.id);
+  if (match.mode === "speed") {
+    const ms = Math.max(0, Math.round(extras.timeMs ?? 0));
+    const cleared = extras.ballsPotted ?? 0;
+    const ladder = [...(current.speed?.times ?? [])];
+    let rank = 0;
+    if (!forfeited && ms > 0 && cleared >= 15) {
+      ladder.push({ ms, at: Date.now() });
+      ladder.sort((a, b) => a.ms - b.ms);
+      rank = ladder.findIndex((entry) => entry.ms === ms) + 1;
+      next.speed = { times: ladder.slice(0, SPEED_SLOTS) };
+    }
+    // The clock is the score: no rating, no cash, no streak.
+    next.rating = current.rating;
+    next.wins = current.wins;
+    next.losses = current.losses;
+    next.stats = {
+      ...next.stats,
+      streak: current.stats.streak,
+      bestStreak: current.stats.bestStreak,
+      matches: current.stats.matches,
+      ballsPotted: current.stats.ballsPotted + cleared,
+    };
+    next.recent = current.recent;
+    const best = next.speed.times[0]?.ms ?? 0;
+    title = rank === 1 ? "A new house record." : "The clock stopped.";
+    description =
+      rank === 1
+        ? "Fastest clearance on the board — the ladder is yours until someone takes it."
+        : rank > 0
+          ? `Good enough for #${rank} on the speed ladder.`
+          : "Clear all fifteen balls to post a time.";
+    return {
+      profile: next,
+      result: {
+        won,
+        title,
+        description,
+        payout: 0,
+        ratingChange: 0,
+        nextRound: false,
+        stats: [
+          ["TIME", ms ? `${(ms / 1000).toFixed(2)}s` : "—"],
+          ["BEST", best ? `${(best / 1000).toFixed(2)}s` : "—"],
+        ],
+      },
+    };
+  }
   if (match.mode === "tournament" && active && event) {
     if (match.tournamentRound === "semifinal" && won) {
       next.tournament = { ...active, round: "final" };
@@ -507,12 +666,16 @@ export function settleProfile(
     const stop = stopById(current.circuitRun?.stopId ?? match.circuit?.stopId);
     const run = current.circuitRun;
     if (stop && run) {
-      const finish = finishFor(stop, run, won);
-      const advanced = advanceRun(run, won);
-      payout = finish.payout;
-      next.circuitRun = advanced;
-      if (!advanced) {
-        // The run is over: bank the finish, the ring and the stamp.
+      const isFinal = run.bracket[run.stage]?.key === "final";
+      // A best-of-three final banks a leg before anything else happens.
+      const legs: [number, number] = [
+        run.legs[0] + (won ? 1 : 0),
+        run.legs[1] + (won ? 0 : 1),
+      ];
+      const { run: after, finish } = recordResult(stop, run, won, isFinal ? legs : undefined);
+      next.circuitRun = after;
+      if (finish) {
+        payout = finish.payout;
         next.circuit = applyFinish(next.circuit, stop, finish);
         if (finish.ring) {
           next.titles += 1;
@@ -525,28 +688,39 @@ export function settleProfile(
             },
           };
         }
-      }
-      title = finish.ring
-        ? `Champion of ${stop.city}.`
-        : advanced
-          ? friendlyFinish(finish.label) + "."
+        title = finish.ring
+          ? `Champion of ${stop.city}.`
           : finish.placement === 2
             ? `Runner-up in ${stop.city}.`
             : finish.placement === 3
               ? `Third in ${stop.city}.`
-              : "Out in the round of eight.";
-      description = `${farewell(stop, finish, won)}${
-        finish.advances
-          ? " Top three is a stamped page — the next city is open."
-          : " Only a top-three finish opens the next city."
-      }`;
-      if (advanced) {
+              : finish.placement === 5
+                ? `Out in the ${stop.city} quarter-final.`
+                : `Out in the ${stop.city} round of 16.`;
+        description = `${farewell(stop, finish, won)}${
+          finish.advances
+            ? " Top three is a stamped page — the next city is open."
+            : " Only a top-three finish opens the next city."
+        }`;
+      } else if (after) {
         nextRound = true;
-        resultLabel = `PLAY THE ${roundLabel(advanced.stage).toUpperCase()}`;
-        resultHint = "BACK TO THE CIRCUIT";
+        const legNote = isFinal
+          ? ` Leg ${legs[0] + legs[1] + 1} · ${legs[0]}–${legs[1]}.`
+          : "";
+        title = isFinal
+          ? `Leg won in ${stop.city}.`
+          : `Through to the ${roundLabel(after.stage).toLowerCase()}.`;
+        description = `${isFinal ? "Best of three — the final is still live." : `${after.opponent} is waiting.`}${legNote}`;
+        resultLabel =
+          after.bracket[after.stage]?.key === "final"
+            ? "PLAY THE FINAL"
+            : `PLAY THE ${roundLabel(after.stage).toUpperCase()}`;
+        resultHint = "VIEW THE DRAW";
       }
     }
   } else if (match.mode !== "tournament" && won) payout = match.stake * 2;
+  if (payout > 0 && next.perks.includes("perk-share"))
+    payout = Math.round(payout * 1.1);
   next.balance += payout;
   if (payout > 0)
     next.stats = { ...next.stats, chipsEarned: next.stats.chipsEarned + payout };

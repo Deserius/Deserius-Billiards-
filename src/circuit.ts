@@ -1,9 +1,9 @@
 // The World Circuit.
 //
-// Six rooms, six countries, one summer. Each stop is an eight-player knockout:
-// win the round of eight and you are guaranteed a top-three finish, which is
-// what the passport asks for before the next city opens. Winning the whole
-// thing takes home the purse and the stop's ring.
+// Six rooms, six countries, one summer. Each stop is a twenty-player knockout:
+// four wins takes the city, three takes the ring, and a top-three finish is what
+// the passport asks for before the next city opens. The final is a best of
+// three, so a title can be a long night.
 //
 // Everything here is data plus pure helpers. The profile only stores which
 // stops are cleared, which rings are on the shelf, and the run that is in
@@ -34,7 +34,14 @@ export interface CircuitStop {
   host: CircuitHost;
   entry: number;
   purse: { first: number; second: number; third: number };
-  ring: { name: string; metal: string; stone: string; line: string };
+  ring: {
+    name: string;
+    metal: string;
+    stone: string;
+    line: string;
+    /** Studio shot of the physical ring. */
+    image: string;
+  };
   difficulty: Difficulty;
   /** The table this city racks on. */
   table: TableSpec;
@@ -43,6 +50,8 @@ export interface CircuitStop {
   accent: string;
   /** Two colours for the city card. */
   sky: [string, string];
+  /** Room photograph behind the city card. */
+  art: string;
 }
 
 const circuitTable = (
@@ -83,7 +92,7 @@ export const STOPS: CircuitStop[] = [
     host: {
       name: "Della Varga",
       avatarId: "face-04",
-      line: "\"One thousand in, ten on the table. Win three matches and the city is yours.\"",
+      line: "\"One thousand in, ten on the table. Four matches and the city is yours.\"",
       toast: "Della takes her pen out. The passport gets its first stamp.",
     },
     entry: 1000,
@@ -93,6 +102,7 @@ export const STOPS: CircuitStop[] = [
       metal: "#f3d38a",
       stone: "#c48bff",
       line: "A gold signet with a violet stone that glows under the strip lights.",
+      image: "/rings/vegas.jpg",
     },
     difficulty: "rookie",
     table: circuitTable(
@@ -112,6 +122,7 @@ export const STOPS: CircuitStop[] = [
     field: ["Roxy Blue", "Duke Calloway", "Marisol Rey", "Ace Fontaine", "Trina Vega", "Bishop", "Lucky Lane"],
     accent: "#ff7ac8",
     sky: ["#3a0f33", "#12060f"],
+    art: "/circuit/vegas.jpg",
   },
   {
     id: "london",
@@ -133,6 +144,7 @@ export const STOPS: CircuitStop[] = [
       metal: "#dfe6f2",
       stone: "#2f6b5e",
       line: "Brushed silver with an emerald chip, engraved with the hall's founding year.",
+      image: "/rings/london.jpg",
     },
     difficulty: "rookie",
     table: circuitTable(
@@ -152,6 +164,7 @@ export const STOPS: CircuitStop[] = [
     field: ["Alfie Marsh", "Pippa Crane", "Nigel Ashdown", "Wren Hollow", "Osgood Bell", "Kit Merrow", "Bram Whitlock"],
     accent: "#8fd0b5",
     sky: ["#0f2a25", "#070d0c"],
+    art: "/circuit/london.jpg",
   },
   {
     id: "tokyo",
@@ -173,6 +186,7 @@ export const STOPS: CircuitStop[] = [
       metal: "#f6e6c9",
       stone: "#ff5470",
       line: "A wide band in warm gold, set with a sliver of neon pink.",
+      image: "/rings/tokyo.jpg",
     },
     difficulty: "pro",
     table: circuitTable(
@@ -192,6 +206,7 @@ export const STOPS: CircuitStop[] = [
     field: ["Yuki Mori", "Kenji Aoi", "Sora Hatano", "Mika Endo", "Tatsu", "Ren Okabe", "Hana Sudo"],
     accent: "#8fb4ff",
     sky: ["#101a3d", "#070913"],
+    art: "/circuit/tokyo.jpg",
   },
   {
     id: "marrakech",
@@ -213,6 +228,7 @@ export const STOPS: CircuitStop[] = [
       metal: "#d9a86a",
       stone: "#3fa9c9",
       line: "Hammered bronze wrapped twice, with a turquoise cabochon.",
+      image: "/rings/marrakech.jpg",
     },
     difficulty: "pro",
     table: circuitTable(
@@ -232,6 +248,7 @@ export const STOPS: CircuitStop[] = [
     field: ["Yusuf Amrani", "Leila Baraka", "Omar Tazi", "Nadia Rami", "Bilal Fenn", "Sami Ouazzani", "Zahra Idrissi"],
     accent: "#ffb37a",
     sky: ["#3a1c10", "#120806"],
+    art: "/circuit/marrakech.jpg",
   },
   {
     id: "reykjavik",
@@ -253,6 +270,7 @@ export const STOPS: CircuitStop[] = [
       metal: "#cfe4ef",
       stone: "#63e0c0",
       line: "Pale steel with a stone that shifts green to violet as you turn it.",
+      image: "/rings/reykjavik.jpg",
     },
     difficulty: "expert",
     table: circuitTable(
@@ -272,6 +290,7 @@ export const STOPS: CircuitStop[] = [
     field: ["Sigurð Ás", "Katla Rún", "Björn Eld", "Hulda Vik", "Eirik Sæm", "Freyja Nótt", "Ari Kald"],
     accent: "#9fe9ff",
     sky: ["#0d2b38", "#050d12"],
+    art: "/circuit/reykjavik.jpg",
   },
   {
     id: "monaco",
@@ -293,6 +312,7 @@ export const STOPS: CircuitStop[] = [
       metal: "#f7df9b",
       stone: "#f6f1e2",
       line: "Heavy gold, a diamond the size of a cue tip, and the circuit's crest.",
+      image: "/rings/monaco.jpg",
     },
     difficulty: "expert",
     table: circuitTable(
@@ -312,6 +332,7 @@ export const STOPS: CircuitStop[] = [
     field: ["Vivienne Roche", "Émile Dax", "Sofia Marchetti", "Aurel Kost", "Bianca Vale", "Théo Lune", "César Bel"],
     accent: "#ffd67a",
     sky: ["#231a08", "#0b0803"],
+    art: "/circuit/monaco.jpg",
   },
 ];
 
@@ -332,24 +353,308 @@ export interface CircuitProgress {
   cleared: string[];
   /** Stops won outright — these carry a ring. */
   rings: string[];
-  /** Best finish per stop: 1, 2, 3 or 5 (round of eight). */
+  /** Best finish per stop: 1, 2, 3, 5 (quarter-final) or 9 (round of 16). */
   best: Record<string, number>;
 }
 
 export const EMPTY_CIRCUIT: CircuitProgress = { cleared: [], rings: [], best: {} };
 
+/* ── The draw ─────────────────────────────────────────────────────────────
+   Twenty players, five rounds. The bottom eight seeds play their way in
+   before you arrive; you come in at the round of sixteen. The final is a
+   best of three, so a city can take four matches to win.
+--------------------------------------------------------------------------- */
+
+export const FIELD_SIZE = 20;
+/** What the bracket calls the player. */
+export const YOU = "You";
+
+export type BracketRoundKey = "playin" | "r16" | "quarter" | "semi" | "final";
+
+export interface BracketMatch {
+  a: string;
+  b: string;
+  winner?: string;
+  /** "2–1" for a best-of-three leg score. */
+  score?: string;
+  /** True when the player is in this match. */
+  you?: boolean;
+}
+
+export interface BracketRound {
+  key: BracketRoundKey;
+  label: string;
+  /** Matches needed to take the round. */
+  bestOf: number;
+  matches: BracketMatch[];
+}
+
+export const ROUND_LABELS: Record<BracketRoundKey, string> = {
+  playin: "Play-in",
+  r16: "Round of 16",
+  quarter: "Quarter-final",
+  semi: "Semi-final",
+  final: "The final",
+};
+
+const ROUND_ORDER: BracketRoundKey[] = ["playin", "r16", "quarter", "semi", "final"];
+
+/** Names that fill out the twenty when a city only lists seven locals. */
+const EXTRA_FIELD = [
+  "Marco Ruiz", "Pia Lindqvist", "Dev Sharma", "Ana Beltrán", "Kwame Osei",
+  "Sofia Duarte", "Ilya Volkov", "Mei Chen", "Tariq Haddad", "Nina Kovač",
+  "Owen Pryce", "Rosa Delgado", "Jonas Berg", "Amina Diallo", "Hugo Marchand",
+  "Yara Nasser", "Tomas Riva", "Freya Holm", "Che Diaz", "Lena Voss",
+  "Ravi Menon", "Zoe Karras", "Bruno Salas", "Elif Demir", "Kai Nakamura",
+  "Petra Novák", "Sam Okafor", "Lucia Moretti", "Anders Vik", "Noor Haddad",
+];
+
+/** Nineteen names for a city: its locals first, then the travelling field. */
+export function fieldFor(stop: CircuitStop): string[] {
+  const index = Math.max(0, stopIndex(stop.id));
+  const names = [...stop.field];
+  for (let i = 0; names.length < FIELD_SIZE - 1 && i < EXTRA_FIELD.length; i++) {
+    const name = EXTRA_FIELD[(i + index * 5) % EXTRA_FIELD.length];
+    if (!names.includes(name)) names.push(name);
+  }
+  return names.slice(0, FIELD_SIZE - 1);
+}
+
+const pick = (a: string, b: string) => (Math.random() < 0.5 ? a : b);
+
+/** Seeds play to form: the better-ranked name wins about two ties in three. */
+const playTie = (a: string, b: string, spread = 0.62): BracketMatch => ({
+  a,
+  b,
+  winner: Math.random() < spread ? a : b,
+});
+
+function buildRound(
+  key: BracketRoundKey,
+  entrants: string[],
+  youOpponent?: string,
+): BracketRound {
+  const bestOf = key === "final" ? 3 : 1;
+  const matches: BracketMatch[] = [];
+  if (key === "r16" && youOpponent) {
+    matches.push({ a: YOU, b: youOpponent, you: true });
+    const rest = entrants.filter((name) => name !== YOU && name !== youOpponent);
+    for (let i = 0; i + 1 < rest.length; i += 2)
+      matches.push({ a: rest[i], b: rest[i + 1] });
+  } else {
+    for (let i = 0; i + 1 < entrants.length; i += 2)
+      matches.push({ a: entrants[i], b: entrants[i + 1] });
+  }
+  // The player's tie is always flagged so the page and the draw can find it.
+  for (const match of matches)
+    if (match.a === YOU || match.b === YOU) match.you = true;
+  matches.sort((a, b) => Number(b.you ?? false) - Number(a.you ?? false));
+  return { key, label: ROUND_LABELS[key], bestOf, matches };
+}
+
 export interface CircuitRun {
   stopId: string;
-  stage: 0 | 1 | 2;
+  /** Index into `bracket.rounds` for the round the player must play next. */
+  stage: number;
   /** Who is across the table right now. */
   opponent: string;
-  /** Winner of the tie beside yours — the semi-final opponent. */
-  semiOpponent: string;
-  /** Winner of the other semi — the final opponent once you get there. */
-  finalOpponent: string;
-  /** Names already beaten this run, for the bracket panel. */
+  bracket: BracketRound[];
+  /** Names already beaten this run. */
   beaten: string[];
+  /** Legs won in the final: [you, them]. */
+  legs: [number, number];
   startedAt: number;
+}
+
+export function newRun(stop: CircuitStop): CircuitRun {
+  const names = fieldFor(stop);
+  // The eight lowest seeds play in before the main draw.
+  const playinEntrants = names.slice(names.length - 8);
+  const playin = buildRound("playin", playinEntrants);
+  playin.matches = playin.matches.map((match) => playTie(match.a, match.b));
+
+  const qualified = playin.matches
+    .map((match) => match.winner!)
+    .filter(Boolean);
+  const byes = names.slice(0, names.length - 8);
+  // Draw the qualifiers against the byes; the player takes the last bye.
+  const draw = [...byes, ...qualified];
+  const playerFirst = qualified[qualified.length - 1] ?? draw[draw.length - 2];
+    const r16 = buildRound("r16", [...draw, YOU], playerFirst);
+  return {
+    stopId: stop.id,
+    stage: 1,
+    opponent: playerFirst,
+    bracket: [playin, r16],
+    beaten: [],
+    legs: [0, 0],
+    startedAt: Date.now(),
+  };
+}
+
+/** The round being played right now. */
+export function currentRound(run: CircuitRun): BracketRound | null {
+  return run.bracket[run.stage] ?? null;
+}
+
+/** The player's match in the current round. */
+export function playerMatch(run: CircuitRun): BracketMatch | null {
+  const round = currentRound(run);
+  return round?.matches.find((match) => match.you) ?? null;
+}
+
+export function roundLabel(stage: number): string {
+  const round = ROUND_ORDER[Math.min(Math.max(stage, 0), ROUND_ORDER.length - 1)];
+  return ROUND_LABELS[round] ?? "Round of 16";
+}
+
+export function roundShort(stage: number): CircuitRound {
+  const round = ROUND_ORDER[Math.min(Math.max(stage, 0), ROUND_ORDER.length - 1)];
+  return round === "final" ? "final" : round === "semi" ? "semi" : "quarter";
+}
+
+/** Where the player finished, and what that pays. */
+export interface Finish {
+  placement: 1 | 2 | 3 | 5 | 9;
+  payout: number;
+  label: string;
+  advances: boolean;
+  ring: boolean;
+}
+
+/** Round-by-round placement when the player loses: 9th, 5th, 3rd, 2nd. */
+function losingPlacement(key: BracketRoundKey): 9 | 5 | 3 | 2 {
+  return key === "r16" ? 9 : key === "quarter" ? 5 : key === "semi" ? 3 : 2;
+}
+
+/**
+ * Applies one finished match to the run. Simulates the rest of the round,
+ * fills in the next one, and reports the finish when the run is over.
+ */
+export function recordResult(
+  stop: CircuitStop,
+  run: CircuitRun,
+  won: boolean,
+  legsWon?: [number, number],
+): { run: CircuitRun | null; finish: Finish | null } {
+  const bracket = run.bracket.map((round) => ({
+    ...round,
+    matches: round.matches.map((match) => ({ ...match })),
+  }));
+  const round = bracket[run.stage];
+  if (!round) return { run: null, finish: null };
+  const match = round.matches.find((item) => item.you);
+  if (!match) return { run: null, finish: null };
+
+  const isFinal = round.key === "final";
+  const legs: [number, number] = isFinal
+    ? (legsWon ?? [run.legs[0] + (won ? 1 : 0), run.legs[1] + (won ? 0 : 1)])
+    : run.legs;
+
+  if (isFinal) {
+    match.winner = won ? YOU : match.b ? match.b : YOU;
+    match.score = `${legs[0]}–${legs[1]}`;
+    const decided = legs[0] >= 2 || legs[1] >= 2 || legs[0] + legs[1] >= 3;
+    if (!decided) {
+      // A leg is in the books, the final is not. Same round, next leg.
+      return {
+        run: {
+          ...run,
+          bracket,
+          legs,
+          opponent: match.b,
+          beaten: run.beaten,
+        },
+        finish: null,
+      };
+    }
+    if (legs[0] > legs[1]) {
+      match.winner = YOU;
+      return {
+        run: null,
+        finish: {
+          placement: 1,
+          payout: stop.purse.first,
+          label: "Champion",
+          advances: true,
+          ring: true,
+        },
+      };
+    }
+    return {
+      run: null,
+      finish: {
+        placement: 2,
+        payout: stop.purse.second,
+        label: "Runner-up",
+        advances: true,
+        ring: false,
+      },
+    };
+  }
+
+  if (!won) {
+    match.winner = match.b;
+    const placement = losingPlacement(round.key);
+    const payout =
+      placement === 3
+        ? stop.purse.third
+        : placement === 2
+          ? stop.purse.second
+          : 0;
+    return {
+      run: null,
+      finish: {
+        placement,
+        payout,
+        label:
+          placement === 3
+            ? "Third place"
+            : placement === 5
+              ? "Out in the quarter-final"
+              : "Out in the round of 16",
+        advances: placement <= 3,
+        ring: false,
+      },
+    };
+  }
+
+  match.winner = YOU;
+  for (const other of round.matches) {
+    if (!other.you && !other.winner) other.winner = pick(other.a, other.b);
+  }
+
+  const winners = round.matches.map((item) => item.winner ?? item.a);
+  const nextKey = ROUND_ORDER[ROUND_ORDER.indexOf(round.key) + 1];
+  if (!nextKey) {
+    return {
+      run: null,
+      finish: {
+        placement: 1,
+        payout: stop.purse.first,
+        label: "Champion",
+        advances: true,
+        ring: true,
+      },
+    };
+  }
+  // Keep the player on the top line of the draw.
+  const others = winners.filter((name) => name !== YOU);
+  const nextEntrants = [YOU, ...others];
+  const nextRound = buildRound(nextKey, nextEntrants, others[0]);
+  const opponent = others[0] ?? "the field";
+
+  return {
+    run: {
+      ...run,
+      bracket: [...bracket, nextRound],
+      stage: bracket.length,
+      opponent,
+      beaten: [...run.beaten, match.b],
+      legs: nextKey === "final" ? [0, 0] : run.legs,
+    },
+    finish: null,
+  };
 }
 
 export function isUnlocked(progress: CircuitProgress, index: number): boolean {
@@ -371,95 +676,8 @@ export function hasRing(progress: CircuitProgress, id: string) {
   return progress.rings.includes(id);
 }
 
-/* ── The bracket ──────────────────────────────────────────────────────────── */
-
-const coin = (a: string, b: string) => (Math.random() < 0.5 ? a : b);
-
-export function newRun(stop: CircuitStop): CircuitRun {
-  const f = stop.field;
-  // Round of eight: you take seed one, then the other three ties are simulated.
-  return {
-    stopId: stop.id,
-    stage: 0,
-    opponent: f[0],
-    semiOpponent: coin(f[1], f[2]),
-    finalOpponent: coin(coin(f[3], f[4]), coin(f[5], f[6])),
-    beaten: [],
-    startedAt: Date.now(),
-  };
-}
-
-/** The opponent waiting in the next round, if the player wins the current one. */
-export function nextOpponent(run: CircuitRun): string {
-  return run.stage === 0 ? run.semiOpponent : run.finalOpponent;
-}
-
-export function roundLabel(stage: 0 | 1 | 2): string {
-  return stage === 0 ? "Round of eight" : stage === 1 ? "Semi-final" : "The final";
-}
-
-export function roundShort(stage: 0 | 1 | 2): CircuitRound {
-  return stage === 0 ? "quarter" : stage === 1 ? "semi" : "final";
-}
-
-export function stageFromRound(round: CircuitRound | undefined): 0 | 1 | 2 {
-  return round === "semi" ? 1 : round === "final" ? 2 : 0;
-}
-
-/** Where the player finished, and what that pays. */
-export interface Finish {
-  placement: 1 | 2 | 3 | 5;
-  payout: number;
-  label: string;
-  advances: boolean;
-  ring: boolean;
-}
-
-export function finishFor(stop: CircuitStop, run: CircuitRun, won: boolean): Finish {
-  if (run.stage === 2) {
-    return won
-      ? {
-          placement: 1,
-          payout: stop.purse.first,
-          label: "Champion",
-          advances: true,
-          ring: true,
-        }
-      : {
-          placement: 2,
-          payout: stop.purse.second,
-          label: "Runner-up",
-          advances: true,
-          ring: false,
-        };
-  }
-  if (run.stage === 1) {
-    return won
-      ? { placement: 1, payout: 0, label: "Into the final", advances: true, ring: false }
-      : {
-          placement: 3,
-          payout: stop.purse.third,
-          label: "Third place",
-          advances: true,
-          ring: false,
-        };
-  }
-  return won
-    ? { placement: 1, payout: 0, label: "Into the semi-final", advances: true, ring: false }
-    : { placement: 5, payout: 0, label: "Out in the round of eight", advances: false, ring: false };
-}
-
-/** Applies a finished match to the run. Returns the run to store (null when it ends). */
-export function advanceRun(run: CircuitRun, won: boolean): CircuitRun | null {
-  if (!won) return null;
-  if (run.stage === 2) return null;
-  const nextStage: 1 | 2 = run.stage === 0 ? 1 : 2;
-  return {
-    ...run,
-    stage: nextStage,
-    opponent: nextStage === 1 ? run.semiOpponent : run.finalOpponent,
-    beaten: [...run.beaten, run.opponent],
-  };
+export function stageFromRound(round: CircuitRound | undefined): number {
+  return round === "semi" ? 3 : round === "final" ? 4 : 2;
 }
 
 export function applyFinish(

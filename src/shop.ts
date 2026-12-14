@@ -7,6 +7,9 @@
 
 export type CueStat = "power" | "touch" | "sight";
 
+/** The four counters of the pro shop. */
+export type ShopTab = "cues" | "tables" | "boosts" | "perks";
+
 export interface CueSpec {
   id: string;
   name: string;
@@ -210,6 +213,52 @@ export const CUES: CueSpec[] = [
     accent: "#ffd27a",
     art: "/cues/cue-sovereign.jpg",
   },
+  {
+    id: "cue-eclipse",
+    name: "The Eclipse",
+    maker: "Marchetti",
+    price: 16000,
+    tier: "Master",
+    tagline: "Ebony, gold and a dead-straight hit.",
+    power: 1.21,
+    touch: 1.24,
+    sight: 1.26,
+    parts: [
+      "#f6efdc",
+      "#e7d6a8",
+      "#b8912f",
+      "#141215",
+      "#1a171c",
+      "#c8a24b",
+      "#0d0b0f",
+      "#08070a",
+    ],
+    accent: "#c8a24b",
+    art: "/cues/cue-eclipse.jpg",
+  },
+  {
+    id: "cue-solar",
+    name: "Solar Flare",
+    maker: "Aureus",
+    price: 22000,
+    tier: "Legend",
+    tagline: "The last cue in the shop, and it knows it.",
+    power: 1.24,
+    touch: 1.28,
+    sight: 1.28,
+    parts: [
+      "#fbf4e2",
+      "#f0d9a7",
+      "#d9a13c",
+      "#7a2c10",
+      "#3d1408",
+      "#f0b44c",
+      "#2a0d05",
+      "#0d0704",
+    ],
+    accent: "#f0b44c",
+    art: "/cues/cue-solar.jpg",
+  },
 ];
 
 export const TABLES: TableSpec[] = [
@@ -321,6 +370,24 @@ export const TABLES: TableSpec[] = [
     swatch: "#3a607a",
     accent: "#bdeaff",
   },
+  {
+    id: "table-obsidian",
+    name: "Obsidian",
+    maker: "Nocturne",
+    price: 14000,
+    tier: "Legend",
+    tagline: "Charcoal rails, obsidian cloth, a cut with no manners.",
+    speed: 1.1,
+    pocket: 1.1,
+    palette: {
+      cloth: [0.06, 0.09, 0.16],
+      rail: ["#1b1d22", "#2b2f36", "#0c0d10"],
+      cushion: ["#2e3440", "#1a1f28", "#0b0d12"],
+      neon: "rgba(150,190,255,0.5)",
+    },
+    swatch: "#101726",
+    accent: "#9ec5ff",
+  },
 ];
 
 export const DEFAULT_CUE_ID = CUES[0].id;
@@ -354,4 +421,142 @@ export function tableBars(table: TableSpec) {
     { label: "CLOTH", value: Math.round(((table.speed - 0.88) / 0.24) * 100) },
     { label: "POCKETS", value: Math.round((table.pocket / 2) * 100) },
   ];
+}
+
+/* ── The counter: one-match boosts and club perks ─────────────────────────
+   Boosts are consumables. One of each kind is spent when a match starts and
+   lasts exactly that match. Perks are bought once and stay on the account.
+------------------------------------------------------------------------- */
+
+export type BoostId =
+  | "boost-chalk"
+  | "boost-sight"
+  | "boost-tip"
+  | "boost-pass";
+
+export interface PowerUp {
+  id: BoostId;
+  name: string;
+  price: number;
+  icon: "chalk" | "sight" | "tip" | "pass";
+  tagline: string;
+  detail: string;
+  accent: string;
+  /** How many fit in the bag. */
+  stack: number;
+  /** Multipliers for the one match it is spent on. */
+  effect: { power?: number; touch?: number; sight?: number };
+  /** Free tournament entries granted when used. */
+  entry?: number;
+}
+
+export const POWER_UPS: PowerUp[] = [
+  {
+    id: "boost-chalk",
+    name: "Blue Diamond Chalk",
+    price: 150,
+    icon: "chalk",
+    tagline: "A fresh cap on every stroke.",
+    detail: "+8% stroke power for one match. The cue ball arrives with interest.",
+    accent: "#8fd0ff",
+    stack: 9,
+    effect: { power: 1.08 },
+  },
+  {
+    id: "boost-sight",
+    name: "Sighting Cane",
+    price: 220,
+    icon: "sight",
+    tagline: "The line, all the way down.",
+    detail: "+30% aiming guide length for one match — ghost ball, object path and all.",
+    accent: "#f1cb7a",
+    stack: 9,
+    effect: { sight: 1.3 },
+  },
+  {
+    id: "boost-tip",
+    name: "True Roll Tip",
+    price: 300,
+    icon: "tip",
+    tagline: "Less squirt, more say.",
+    detail: "+22% touch for one match: the cue ball holds its line and takes spin cleanly.",
+    accent: "#9be7da",
+    stack: 9,
+    effect: { touch: 1.22 },
+  },
+  {
+    id: "boost-pass",
+    name: "Guest Pass",
+    price: 400,
+    icon: "pass",
+    tagline: "Somebody else's money.",
+    detail: "Walks you into any tournament you are ranked for, entry on the house.",
+    accent: "#ffb3d1",
+    stack: 5,
+    effect: {},
+    entry: 1,
+  },
+];
+
+export type PerkId = "perk-share" | "perk-vision" | "perk-daily";
+
+export interface Perk {
+  id: PerkId;
+  name: string;
+  price: number;
+  tagline: string;
+  detail: string;
+  accent: string;
+  icon: "share" | "vision" | "daily";
+}
+
+export const PERKS: Perk[] = [
+  {
+    id: "perk-share",
+    name: "House Share",
+    price: 5000,
+    tagline: "A cut of every pot you take.",
+    detail: "+10% on every cash payout, tournament purse and circuit prize. Permanent.",
+    accent: "#f1cb7a",
+    icon: "share",
+  },
+  {
+    id: "perk-vision",
+    name: "Club Vision",
+    price: 6000,
+    tagline: "Sight of a member, not a guest.",
+    detail: "+10% aiming guide on every table, for good.",
+    accent: "#9be7da",
+    icon: "vision",
+  },
+  {
+    id: "perk-daily",
+    name: "Double Stipend",
+    price: 8000,
+    tagline: "The club pays you twice.",
+    detail: "The daily bonus becomes 2,000 play chips instead of 1,000.",
+    accent: "#c9a7ff",
+    icon: "daily",
+  },
+];
+
+export function getPowerUp(id: string): PowerUp | null {
+  return POWER_UPS.find((item) => item.id === id) ?? null;
+}
+
+export function getPerk(id: string): Perk | null {
+  return PERKS.find((item) => item.id === id) ?? null;
+}
+
+/** The combined multiplier for a match, given the boosts being spent. */
+export function boostMultipliers(boosts: string[]) {
+  const out = { power: 1, touch: 1, sight: 1 };
+  for (const id of boosts) {
+    const boost = getPowerUp(id);
+    if (!boost) continue;
+    out.power *= boost.effect.power ?? 1;
+    out.touch *= boost.effect.touch ?? 1;
+    out.sight *= boost.effect.sight ?? 1;
+  }
+  return out;
 }

@@ -14,23 +14,27 @@ import {
   Crosshair,
   Flame,
   Lock,
+  Palette,
   Sparkles,
   Table2,
+  Ticket,
 } from "lucide-react";
 import { formatChips } from "./arena";
 import type { Profile } from "./arena";
 import {
   CUES,
+  PERKS,
+  POWER_UPS,
   TABLES,
   cueBars,
   getCue,
   getTable,
   tableBars,
 } from "./shop";
-import type { CueSpec, TableSpec } from "./shop";
+import type { CueSpec, ShopTab, TableSpec } from "./shop";
 import { AvatarBadge } from "./avatars";
 
-type Tab = "cues" | "tables";
+type Tab = ShopTab;
 
 function StatBar({
   label,
@@ -196,6 +200,24 @@ export default function ShopPage({
           <Table2 size={15} /> TABLES
           <span>{TABLES.length}</span>
         </button>
+        <button
+          role="tab"
+          aria-selected={tab === "boosts"}
+          className={tab === "boosts" ? "active" : ""}
+          onClick={() => setTab("boosts")}
+        >
+          <Flame size={15} /> POWER-UPS
+          <span>{POWER_UPS.length}</span>
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === "perks"}
+          className={tab === "perks" ? "active" : ""}
+          onClick={() => setTab("perks")}
+        >
+          <Sparkles size={15} /> CLUB
+          <span>{PERKS.length}</span>
+        </button>
       </div>
 
       {tab === "cues" ? (
@@ -335,6 +357,104 @@ export default function ShopPage({
                     )}
                   </button>
                 )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === "boosts" && (
+        <div className="shop-grid boost-grid">
+          {POWER_UPS.map((boost) => {
+            const held = profile.boosts?.[boost.id] ?? 0;
+            const affordable = profile.balance >= boost.price;
+            const full = !boost.entry && held >= boost.stack;
+            return (
+              <article
+                key={boost.id}
+                className="boost-card"
+                style={{ ["--boost-accent" as string]: boost.accent }}
+              >
+                <div className="boost-top">
+                  <span className="boost-icon">
+                    {boost.icon === "chalk" && <Palette size={20} />}
+                    {boost.icon === "sight" && <Crosshair size={20} />}
+                    {boost.icon === "tip" && <Flame size={20} />}
+                    {boost.icon === "pass" && <Ticket size={20} />}
+                  </span>
+                  <span className="boost-held">
+                    {boost.entry ? "INSTANT" : `HELD ${held}/${boost.stack}`}
+                  </span>
+                </div>
+                <h3>{boost.name}</h3>
+                <p className="boost-tagline">{boost.tagline}</p>
+                <p className="boost-detail">{boost.detail}</p>
+                <div className="boost-foot">
+                  <strong>
+                    <Coins size={13} /> {formatChips(boost.price)}
+                  </strong>
+                  <button
+                    className="secondary-button"
+                    disabled={!affordable || full}
+                    onClick={() => onBuy("boosts", boost.id)}
+                  >
+                    {full
+                      ? "BAG FULL"
+                      : affordable
+                        ? "BUY"
+                        : `NEED ${formatChips(boost.price - profile.balance)}`}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === "perks" && (
+        <div className="shop-grid perk-grid">
+          {PERKS.map((perk) => {
+            const owned = profile.perks?.includes(perk.id);
+            const affordable = profile.balance >= perk.price;
+            return (
+              <article
+                key={perk.id}
+                className={`perk-card${owned ? " is-owned" : ""}`}
+                style={{ ["--boost-accent" as string]: perk.accent }}
+              >
+                <div className="boost-top">
+                  <span className="boost-icon">
+                    {perk.icon === "share" && <Coins size={20} />}
+                    {perk.icon === "vision" && <Crosshair size={20} />}
+                    {perk.icon === "daily" && <Sparkles size={20} />}
+                  </span>
+                  <span className="boost-held">
+                    {owned ? "ON YOUR ACCOUNT" : "PERMANENT"}
+                  </span>
+                </div>
+                <h3>{perk.name}</h3>
+                <p className="boost-tagline">{perk.tagline}</p>
+                <p className="boost-detail">{perk.detail}</p>
+                <div className="boost-foot">
+                  <strong>
+                    <Coins size={13} /> {formatChips(perk.price)}
+                  </strong>
+                  {owned ? (
+                    <span className="perk-owned">
+                      <Check size={13} /> OWNED
+                    </span>
+                  ) : (
+                    <button
+                      className="primary-button"
+                      disabled={!affordable}
+                      onClick={() => onBuy("perks", perk.id)}
+                    >
+                      {affordable
+                        ? "BUY PERK"
+                        : `NEED ${formatChips(perk.price - profile.balance)}`}
+                    </button>
+                  )}
+                </div>
               </article>
             );
           })}
