@@ -17,6 +17,7 @@ import type { HelpSection } from "./HelpCenter";
 import type { Hud } from "./game";
 import { BALL_RGB } from "./ballRender";
 import { sfx } from "./audio";
+import { voice } from "./voice";
 import { formatClock } from "./utils/time";
 import { formatChips } from "./arena";
 import { AvatarBadge, avatarForName } from "./avatars";
@@ -278,6 +279,7 @@ export default function GameRoom({
 
   useEffect(() => {
     sfx.setEnabled(sound);
+    voice.setEnabled(sound);
   }, [sound]);
 
   useEffect(() => {
@@ -365,6 +367,7 @@ export default function GameRoom({
     const next = !sound;
     setSound(next);
     sfx.setEnabled(next);
+    voice.setEnabled(next);
     if (next) sfx.unlock();
     try {
       localStorage.setItem("deserius-sound", next ? "on" : "off");

@@ -3231,7 +3231,7 @@ body[data-help-open="true"] {
   height: 100dvh;
   min-height: 0;
   position: relative;
-  overflow: auto;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   isolation: isolate;
@@ -3506,7 +3506,7 @@ body[data-help-open="true"] {
 
 .canvas-wrap {
   width: 100%;
-  min-height: 300px;
+  min-height: 0;
   flex: 1;
   position: relative;
 }
@@ -4647,16 +4647,21 @@ kbd {
     display: flex;
     flex-direction: column;
     width: calc(100% - 20px);
-    flex: none;
-    margin: 10px auto 18px;
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 10px auto 12px;
     gap: 10px;
   }
   .table-area {
-    min-height: 300px;
+    flex: 1 1 auto;
+    min-height: 0;
   }
   .canvas-wrap {
-    height: 236px;
-    min-height: 236px;
+    height: auto;
+    min-height: 140px;
+    flex: 1 1 auto;
+  }
+  .shot-panel {
     flex: none;
   }
   .table-status {
@@ -9494,5 +9499,350 @@ kbd {
   }
   .player-balls .unassigned {
     font-size: 9px;
+  }
+}
+
+/* ==========================================================================
+   MATCH ROOM: FIT THE SCREEN
+   The table is the flexible part. Chrome, scoreboard and controls compress by
+   height so nothing ever needs scrolling — on a laptop, a phone, or a phone
+   held sideways.
+   ========================================================================== */
+
+@media (max-height: 880px) {
+  .game-topbar {
+    height: 58px;
+    min-height: 58px;
+    padding: 0 22px;
+  }
+  .scoreboard {
+    margin-top: 10px;
+    padding: 12px 18px;
+  }
+  .table-layout {
+    margin: 10px auto 12px;
+  }
+  .shot-panel {
+    padding: 16px 15px;
+  }
+  .shot-heading {
+    font-size: 24px;
+  }
+  .spin-pad {
+    width: 96px;
+    height: 96px;
+  }
+  .panel-signature {
+    display: none;
+  }
+  .shoot-button {
+    margin-top: 12px;
+  }
+  .table-hint {
+    margin-bottom: 10px;
+  }
+}
+
+@media (max-height: 760px) {
+  .game-topbar {
+    height: 50px;
+    min-height: 50px;
+    padding: 0 16px;
+  }
+  .scoreboard {
+    padding: 9px 14px;
+    gap: 12px;
+  }
+  .match-player {
+    gap: 9px;
+  }
+  .player-avatar {
+    width: 34px;
+    height: 34px;
+  }
+  .mini-ball {
+    width: 11px;
+    height: 11px;
+  }
+  .table-layout {
+    margin: 8px auto 10px;
+    gap: 12px;
+  }
+  .table-status {
+    top: 10px;
+    left: 12px;
+    font-size: 8px;
+    padding: 5px 10px;
+  }
+  .table-hint {
+    font-size: 8px;
+    margin-bottom: 8px;
+  }
+  .shot-panel {
+    padding: 12px 13px;
+  }
+  .panel-eyebrow {
+    font-size: 8px;
+  }
+  .shot-heading {
+    font-size: 20px;
+    margin: 2px 0 4px;
+  }
+  .control-heading {
+    margin-top: 6px;
+    font-size: 8.5px;
+  }
+  .power-range {
+    margin-top: 7px;
+  }
+  .range-labels {
+    font-size: 7.5px;
+  }
+  .spin-control {
+    margin-top: 8px;
+  }
+  .spin-pad {
+    width: 76px;
+    height: 76px;
+  }
+  .spin-caption,
+  .shot-key {
+    display: none;
+  }
+  .shoot-button {
+    margin-top: 10px;
+    height: 44px;
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 640px) {
+  .game-topbar {
+    height: 44px;
+    min-height: 44px;
+  }
+  .scoreboard {
+    margin-top: 6px;
+    padding: 6px 12px;
+  }
+  .player-balls {
+    display: none;
+  }
+  .player-name {
+    font-size: 11px;
+  }
+  .player-group {
+    font-size: 8px;
+  }
+  .table-status {
+    display: none;
+  }
+  .table-note {
+    bottom: 8px;
+  }
+  .shot-heading {
+    display: none;
+  }
+  .spin-pad {
+    width: 62px;
+    height: 62px;
+  }
+  .shoot-button {
+    margin-top: 6px;
+    height: 38px;
+  }
+}
+
+/* A phone held sideways: the table and the controls sit side by side. */
+@media (max-height: 520px) and (min-width: 620px) {
+  .table-layout {
+    grid-template-columns: minmax(0, 1fr) 178px;
+    margin: 6px auto 8px;
+  }
+  .shot-panel {
+    padding: 10px 11px;
+  }
+  .scoreboard {
+    grid-template-columns: 1fr 120px 1fr;
+  }
+  .match-label,
+  .match-stake {
+    font-size: 8px;
+  }
+  .versus {
+    font-size: 20px;
+  }
+  .table-hint {
+    display: none;
+  }
+}
+
+/* Landscape phones: controls in two tight columns, table takes the rest. */
+@media (max-height: 540px) and (min-width: 600px) {
+  .shot-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 86px;
+    column-gap: 12px;
+    row-gap: 0;
+    align-items: start;
+    padding: 10px 11px;
+  }
+  .shot-panel:before {
+    inset: 5px;
+  }
+  .panel-eyebrow {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .power-rule,
+  .spin-rule,
+  .shot-heading,
+  .spin-caption,
+  .shot-key,
+  .panel-signature {
+    display: none;
+  }
+  .power-heading {
+    grid-column: 1;
+    grid-row: 2;
+    margin-top: 6px;
+  }
+  .power-range {
+    grid-column: 1;
+    grid-row: 3;
+    margin-top: 5px;
+  }
+  .range-labels {
+    grid-column: 1;
+    grid-row: 4;
+    margin-top: 2px;
+  }
+  .spin-heading {
+    grid-column: 2;
+    grid-row: 2;
+    margin-top: 6px;
+    justify-content: center;
+  }
+  .spin-control {
+    grid-column: 2;
+    grid-row: 3 / 5;
+    margin-top: 4px;
+  }
+  .spin-pad {
+    width: 62px;
+    height: 62px;
+  }
+  .spin-label {
+    font-size: 8px;
+    margin-top: 4px;
+  }
+  .shoot-button {
+    grid-column: 1 / -1;
+    grid-row: 5;
+    margin-top: 8px;
+    height: 36px;
+    font-size: 9.5px;
+  }
+}
+
+@media (max-height: 400px) {
+  .game-topbar {
+    height: 40px;
+    min-height: 40px;
+  }
+  .scoreboard {
+    margin-top: 4px;
+    padding: 5px 10px;
+  }
+  .table-layout {
+    margin: 5px auto 5px;
+  }
+  .spin-pad {
+    width: 56px;
+    height: 56px;
+  }
+  .shoot-button {
+    height: 34px;
+    margin-top: 6px;
+  }
+  .table-note {
+    display: none;
+  }
+}
+
+/* Landscape: the controls column is narrow — tighten its type. */
+@media (max-height: 540px) and (min-width: 600px) {
+  .table-layout {
+    grid-template-columns: minmax(0, 1fr) 218px;
+  }
+  .shot-panel {
+    grid-template-columns: minmax(0, 1fr) 72px;
+    column-gap: 10px;
+  }
+  .control-heading {
+    font-size: 7px;
+    letter-spacing: 0.08em;
+    gap: 4px;
+  }
+  .control-heading strong {
+    font-size: 11px;
+  }
+  .control-heading strong small {
+    font-size: 7px;
+  }
+  .range-labels {
+    font-size: 6.5px;
+    letter-spacing: 0.06em;
+  }
+  .spin-label {
+    font-size: 7px;
+    letter-spacing: 0.06em;
+  }
+  .spin-heading {
+    font-size: 7px;
+    letter-spacing: 0.06em;
+  }
+  .spin-pad {
+    width: 58px;
+    height: 58px;
+  }
+}
+
+/* Phones: the table is the point, so the control panel gives up its headline. */
+@media (max-width: 720px) and (max-height: 860px) {
+  .shot-heading {
+    display: none;
+  }
+  .shot-panel {
+    padding: 12px 13px;
+    row-gap: 0;
+  }
+  .panel-eyebrow {
+    margin-bottom: 2px;
+  }
+  .power-heading,
+  .spin-heading {
+    margin-top: 8px;
+  }
+  .power-range {
+    margin-top: 7px;
+  }
+  .spin-control {
+    margin-top: 6px;
+  }
+  .shoot-button {
+    margin-top: 10px;
+  }
+  .table-hint {
+    margin-bottom: 8px;
+  }
+}
+
+@media (max-width: 430px) {
+  .player-balls .unassigned {
+    display: none;
+  }
+  .scoreboard {
+    padding: 9px 10px;
   }
 }

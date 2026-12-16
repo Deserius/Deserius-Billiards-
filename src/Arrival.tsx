@@ -1,11 +1,15 @@
 // The invitation: a plane on final approach, the city coming up under it, and
 // the tournament director welcoming you over the top. One story beat before the
 // table, so travelling the circuit feels like travelling.
+//
+// The welcome is spoken, and it is allowed to finish: closing the invitation
+// early only moves the picture along, it never cuts the line short.
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, Plane } from "lucide-react";
 import type { CircuitStop } from "./circuit";
+import { voice } from "./voice";
 
 export default function Arrival({
   stop,
@@ -15,41 +19,48 @@ export default function Arrival({
   onDone: () => void;
 }) {
   const [stage, setStage] = useState(0); // 0 descent · 1 approach · 2 arrival
-  const audio = useRef<HTMLAudioElement | null>(null);
   const done = useRef(false);
+  const timers = useRef<number[]>([]);
 
   const finish = () => {
     if (done.current) return;
     done.current = true;
-    audio.current?.pause();
+    for (const id of timers.current) window.clearTimeout(id);
     onDone();
   };
 
   useEffect(() => {
-    const a = setTimeout(() => setStage(1), 1300);
-    const b = setTimeout(() => setStage(2), 2900);
-    const c = setTimeout(finish, 7600);
+    const push = (id: number) => timers.current.push(id);
+    const clearAll = () => {
+      for (const id of timers.current) window.clearTimeout(id);
+      timers.current = [];
+    };
+
+    push(window.setTimeout(() => setStage(1), 1300));
+    push(window.setTimeout(() => setStage(2), 2900));
 
     let off = false;
     try {
       off = localStorage.getItem("deserius-sound") === "off";
     } catch {
-      /* no storage, sound on */
+      /* no storage: sound stays on */
     }
-    if (!off) {
-      const el = new Audio(`/voice/${stop.id}.mp3`);
-      el.volume = 0.9;
-      audio.current = el;
-      void el.play().catch(() => {
-        /* Autoplay refused: the animation still tells the story. */
+
+    const line = off ? null : voice.play(`/voice/${stop.id}.mp3`);
+    if (line) {
+      // The picture waits for the voice, not the other way round.
+      const wait = Math.max(1500, (line.duration || 14) * 1000 + 700);
+      push(window.setTimeout(finish, wait));
+      line.addEventListener("ended", () => {
+        push(window.setTimeout(finish, 700));
       });
+      // Belt and braces: never hang on a stalled line.
+      push(window.setTimeout(finish, 26000));
+    } else {
+      push(window.setTimeout(finish, 7600));
     }
-    return () => {
-      clearTimeout(a);
-      clearTimeout(b);
-      clearTimeout(c);
-      audio.current?.pause();
-    };
+
+    return clearAll;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stop.id]);
 
@@ -74,9 +85,7 @@ export default function Arrival({
         <span className="arrival-chip">
           <Plane size={12} /> DESERIUS AIR · WORLD CIRCUIT
         </span>
-        <span className="arrival-flight">
-          {String(stop.country).toUpperCase()}
-        </span>
+        <span className="arrival-flight">{String(stop.country).toUpperCase()}</span>
       </div>
 
       <div className="arrival-body">
@@ -88,9 +97,7 @@ export default function Arrival({
         <p className="arrival-sub">{stop.name}</p>
         <p className="arrival-host">
           <em>“{stop.host.line}”</em>
-          <span>
-            {stop.host.name} · tournament director
-          </span>
+          <span>{stop.host.name} · tournament director</span>
         </p>
       </div>
 

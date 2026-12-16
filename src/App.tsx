@@ -41,6 +41,7 @@ import ProfilePage from "./ProfilePage";
 import CircuitPage from "./CircuitPage";
 import { AvatarBadge } from "./avatars";
 import { sfx } from "./audio";
+import { voice } from "./voice";
 import {
   formatChips,
   getLeague,
@@ -1142,6 +1143,7 @@ export default function App() {
 
   useEffect(() => {
     sfx.setEnabled(sound);
+    voice.setEnabled(sound);
   }, [sound]);
 
   // The first gesture arms audio and preloads the ball samples; every button
@@ -1205,6 +1207,7 @@ export default function App() {
     const next = !sound;
     setSound(next);
     sfx.setEnabled(next);
+    voice.setEnabled(next);
     if (next) sfx.unlock();
     try {
       localStorage.setItem("deserius-sound", next ? "on" : "off");
